@@ -1,0 +1,21 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const relatorio_carteira_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/relatorio.carteira.db.repository"));
+const relatorio_carteira_controller_1 = __importDefault(require("../controllers/relatorio.carteira.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const relatorio_carteira_service_1 = __importDefault(require("../services/relatorio.carteira.service"));
+const routes = (0, express_1.Router)();
+const repository = new relatorio_carteira_db_repository_1.default(database_pg_1.pgPool);
+const service = new relatorio_carteira_service_1.default(repository);
+const controller = new relatorio_carteira_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.get("/carteira/resumo", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.resumo);
+routes.get("/carteira/clientes", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.listarClientes);
+routes.get("/carteira/clientes/exportar.csv", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.exportarCsv);
+exports.default = routes;

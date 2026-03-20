@@ -1,0 +1,23 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const empresa_convenio_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/empresa.convenio.db.repository"));
+const empresa_convenio_controller_1 = __importDefault(require("../controllers/empresa.convenio.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const empresa_convenio_service_1 = __importDefault(require("../services/empresa.convenio.service"));
+const routes = (0, express_1.Router)();
+const repository = new empresa_convenio_db_repository_1.default(database_pg_1.pgPool);
+const service = new empresa_convenio_service_1.default(repository);
+const controller = new empresa_convenio_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.get("/", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.listar);
+routes.get("/:id", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.buscarPorId);
+routes.post("/", (0, authorize_1.default)("CARTEIRA_CLIENTE_ATUALIZAR"), controller.criar);
+routes.put("/:id", (0, authorize_1.default)("CARTEIRA_CLIENTE_ATUALIZAR"), controller.atualizar);
+routes.delete("/:id", (0, authorize_1.default)("CARTEIRA_CLIENTE_ATUALIZAR"), controller.inativar);
+exports.default = routes;

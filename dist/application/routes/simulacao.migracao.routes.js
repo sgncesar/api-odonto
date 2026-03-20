@@ -1,0 +1,28 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const cliente_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/cliente.db.repository"));
+const indice_reajuste_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/indice.reajuste.db.repository"));
+const plano_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/plano.db.repository"));
+const simulacao_migracao_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/simulacao.migracao.db.repository"));
+const simulacao_migracao_controller_1 = __importDefault(require("../controllers/simulacao.migracao.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const simulacao_migracao_service_1 = __importDefault(require("../services/simulacao.migracao.service"));
+const routes = (0, express_1.Router)();
+const simulacaoRepository = new simulacao_migracao_db_repository_1.default(database_pg_1.pgPool);
+const clienteRepository = new cliente_db_repository_1.default(database_pg_1.pgPool);
+const planoRepository = new plano_db_repository_1.default(database_pg_1.pgPool);
+const indiceRepository = new indice_reajuste_db_repository_1.default(database_pg_1.pgPool);
+const service = new simulacao_migracao_service_1.default(simulacaoRepository, clienteRepository, planoRepository, indiceRepository);
+const controller = new simulacao_migracao_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.get("/", (0, authorize_1.default)("SIMULACAO_MIGRACAO_VISUALIZAR"), controller.listar);
+routes.get("/:id", (0, authorize_1.default)("SIMULACAO_MIGRACAO_VISUALIZAR"), controller.buscarPorId);
+routes.post("/", (0, authorize_1.default)("SIMULACAO_MIGRACAO_CRIAR"), controller.criar);
+routes.post("/:id/aprovar", (0, authorize_1.default)("SIMULACAO_MIGRACAO_APROVAR"), controller.aprovar);
+exports.default = routes;

@@ -1,0 +1,23 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const perfil_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/perfil.db.repository"));
+const perfil_controller_1 = __importDefault(require("../controllers/perfil.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const perfil_service_1 = __importDefault(require("../services/perfil.service"));
+const routes = (0, express_1.Router)();
+const repository = new perfil_db_repository_1.default(database_pg_1.pgPool);
+const service = new perfil_service_1.default(repository);
+const controller = new perfil_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.get("/", (0, authorize_1.default)("PERFIL_LISTAR"), controller.listar);
+routes.get("/:id", (0, authorize_1.default)("PERFIL_LISTAR"), controller.buscarPorId);
+routes.post("/", (0, authorize_1.default)("PERFIL_ATUALIZAR"), controller.criar);
+routes.put("/:id", (0, authorize_1.default)("PERFIL_ATUALIZAR"), controller.atualizar);
+routes.delete("/:id", (0, authorize_1.default)("PERFIL_ATUALIZAR"), controller.excluir);
+exports.default = routes;

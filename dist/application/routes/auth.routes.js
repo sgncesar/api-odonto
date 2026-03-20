@@ -1,0 +1,26 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const auth_controller_1 = __importDefault(require("../controllers/auth.controller"));
+const auth_service_1 = __importDefault(require("../services/auth.service"));
+const refresh_token_service_1 = __importDefault(require("../services/refresh.token.service"));
+const rbac_service_1 = __importDefault(require("../services/rbac.service"));
+const usuarios_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/usuarios.db.repository"));
+const refresh_token_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/refresh.token.db.repository"));
+const permissao_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/permissao.db.repository"));
+const routes = (0, express_1.Router)();
+const usuarioRepository = new usuarios_db_repository_1.default(database_pg_1.pgPool);
+const refreshTokenRepository = new refresh_token_db_repository_1.default(database_pg_1.pgPool);
+const permissaoRepository = new permissao_db_repository_1.default(database_pg_1.pgPool);
+const rbacService = new rbac_service_1.default(permissaoRepository);
+const refreshTokenService = new refresh_token_service_1.default(refreshTokenRepository, usuarioRepository, rbacService);
+const authService = new auth_service_1.default(usuarioRepository, refreshTokenService, rbacService);
+const controller = new auth_controller_1.default(authService, refreshTokenService);
+routes.post("/login", controller.login);
+routes.post("/refresh", controller.refresh);
+routes.post("/logout", controller.logout);
+exports.default = routes;

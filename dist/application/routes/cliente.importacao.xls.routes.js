@@ -1,0 +1,24 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const cliente_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/cliente.db.repository"));
+const dependente_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/dependente.db.repository"));
+const s4e_import_support_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/s4e.import.support.db.repository"));
+const cliente_importacao_xls_controller_1 = __importDefault(require("../controllers/cliente.importacao.xls.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const cliente_importacao_xls_service_1 = __importDefault(require("../services/cliente.importacao.xls.service"));
+const routes = (0, express_1.Router)();
+const clienteRepository = new cliente_db_repository_1.default(database_pg_1.pgPool);
+const dependenteRepository = new dependente_db_repository_1.default(database_pg_1.pgPool);
+const importSupportRepository = new s4e_import_support_db_repository_1.default(database_pg_1.pgPool);
+const service = new cliente_importacao_xls_service_1.default(clienteRepository, dependenteRepository, importSupportRepository);
+const controller = new cliente_importacao_xls_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.post("/carteira/clientes-xls/preview", (0, authorize_1.default)("CARTEIRA_CLIENTE_IMPORTAR_S4E"), controller.preview);
+routes.post("/carteira/clientes-xls", (0, authorize_1.default)("CARTEIRA_CLIENTE_IMPORTAR_S4E"), controller.importar);
+exports.default = routes;

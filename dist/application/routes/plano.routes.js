@@ -1,0 +1,23 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const plano_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/plano.db.repository"));
+const plano_controller_1 = __importDefault(require("../controllers/plano.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const plano_service_1 = __importDefault(require("../services/plano.service"));
+const routes = (0, express_1.Router)();
+const planoRepository = new plano_db_repository_1.default(database_pg_1.pgPool);
+const planoService = new plano_service_1.default(planoRepository);
+const planoController = new plano_controller_1.default(planoService);
+routes.use(authenticate_1.default);
+routes.get("/", (0, authorize_1.default)("PLANO_LISTAR"), planoController.listar);
+routes.get("/:id", (0, authorize_1.default)("PLANO_LISTAR"), planoController.buscarPorId);
+routes.post("/", (0, authorize_1.default)("PLANO_GERENCIAR"), planoController.criar);
+routes.put("/:id", (0, authorize_1.default)("PLANO_GERENCIAR"), planoController.atualizar);
+routes.delete("/:id", (0, authorize_1.default)("PLANO_GERENCIAR"), planoController.inativar);
+exports.default = routes;

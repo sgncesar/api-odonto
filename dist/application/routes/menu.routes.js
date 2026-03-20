@@ -1,0 +1,22 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const menu_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/menu.db.repository"));
+const menu_controller_1 = __importDefault(require("../controllers/menu.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const menu_service_1 = __importDefault(require("../services/menu.service"));
+const routes = (0, express_1.Router)();
+const repository = new menu_db_repository_1.default(database_pg_1.pgPool);
+const service = new menu_service_1.default(repository);
+const controller = new menu_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.get("/me", controller.getMe);
+routes.get("/catalogo", controller.getCatalogo);
+routes.get("/badges", controller.getBadges);
+routes.get("/badges/nao-visualizados", controller.getNaoVisualizados);
+routes.post("/badges/visualizar", controller.visualizarBadge);
+exports.default = routes;

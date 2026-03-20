@@ -1,0 +1,22 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const indice_reajuste_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/indice.reajuste.db.repository"));
+const indice_reajuste_controller_1 = __importDefault(require("../controllers/indice.reajuste.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const indice_reajuste_service_1 = __importDefault(require("../services/indice.reajuste.service"));
+const routes = (0, express_1.Router)();
+const repository = new indice_reajuste_db_repository_1.default(database_pg_1.pgPool);
+const service = new indice_reajuste_service_1.default(repository);
+const controller = new indice_reajuste_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.get("/", (0, authorize_1.default)("INDICE_REAJUSTE_LISTAR"), controller.listar);
+routes.get("/:id", (0, authorize_1.default)("INDICE_REAJUSTE_LISTAR"), controller.buscarPorId);
+routes.post("/", (0, authorize_1.default)("INDICE_REAJUSTE_GERENCIAR"), controller.criar);
+routes.put("/:id", (0, authorize_1.default)("INDICE_REAJUSTE_GERENCIAR"), controller.atualizar);
+exports.default = routes;
