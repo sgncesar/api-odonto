@@ -196,6 +196,49 @@ export default class ClienteImportacaoXlsService {
     return `XLS:${slugText(codigo)}:${slugText(nome)}`;
   }
 
+
+  private listarPlanosUnicos(registros: PlanilhaRegistro[]): Array<{ nome: string; valorTitular: number }> {
+    const mapa = new Map<string, { nome: string; valorTitular: number }>();
+
+    registros.forEach((item) => {
+      if (!item.plano) {
+        return;
+      }
+
+      const key = slugText(item.plano);
+      const atual = mapa.get(key);
+      const valor = parseMoney(item.valor);
+
+      if (!atual) {
+        mapa.set(key, {
+          nome: item.plano,
+          valorTitular: valor
+        });
+        return;
+      }
+
+      if (valor > 0 && valor > atual.valorTitular) {
+        atual.valorTitular = valor;
+      }
+    });
+
+    return [...mapa.values()];
+  }
+
+  private async sincronizarPlanosBase(registros: PlanilhaRegistro[]): Promise<number> {
+    const planos = this.listarPlanosUnicos(registros);
+
+    for (const plano of planos) {
+      await this.importSupportRepository.upsertPlano({
+        codigoExterno: `XLS:${slugText(plano.nome)}`,
+        nome: plano.nome,
+        valorTitular: plano.valorTitular
+      });
+    }
+
+    return planos.length;
+  }
+
   private mapSexo(raw: string): string | null {
     const text = normalizeKey(raw);
     if (text.startsWith("MASC")) return "MASCULINO";
@@ -283,6 +326,7 @@ export default class ClienteImportacaoXlsService {
       criar,
       atualizar,
       ignorar,
+      planosIdentificados: this.listarPlanosUnicos(registros).length,
       itens: itens.slice(0, 200)
     };
   }
@@ -299,9 +343,11 @@ export default class ClienteImportacaoXlsService {
       dependentesCriados: 0,
       dependentesAtualizados: 0,
       duplicadosIgnorados: 0,
+      planosCatalogados: 0,
       erros: []
     };
     resultado.registrosLidos = registros.length;
+    resultado.planosCatalogados = await this.sincronizarPlanosBase(registros);
 
       const dedupeArquivo = new Set<string>();
       const familias = new Map<string, PlanilhaRegistro[]>();

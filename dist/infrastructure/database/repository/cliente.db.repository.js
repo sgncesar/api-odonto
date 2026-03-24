@@ -90,6 +90,24 @@ class ClienteDbRepository {
         const { rows } = await this.pool.query(`SELECT * FROM public.clientes WHERE codigo_externo = $1`, [codigoExterno]);
         return rows[0] ? new cliente_entity_1.default(rows[0]) : null;
     }
+    async getByNumeroCarteira(numeroCarteira) {
+        const { rows } = await this.pool.query(`SELECT * FROM public.clientes WHERE numero_carteira = $1`, [numeroCarteira]);
+        return rows[0] ? new cliente_entity_1.default(rows[0]) : null;
+    }
+    async buscarPorNomeENascimento(nome, dataNascimento) {
+        const normalizedName = String(nome || '').trim();
+        if (!normalizedName)
+            return null;
+        const { rows } = await this.pool.query(`
+      SELECT *
+      FROM public.clientes
+      WHERE UPPER(nome) = UPPER($1)
+        AND ($2::date IS NULL OR data_nascimento = $2::date)
+      ORDER BY id
+      LIMIT 1
+      `, [normalizedName, dataNascimento ? dataNascimento.toISOString().slice(0, 10) : null]);
+        return rows[0] ? new cliente_entity_1.default(rows[0]) : null;
+    }
     async insert(entity) {
         const p = entity.props;
         const { rows } = await this.pool.query(`

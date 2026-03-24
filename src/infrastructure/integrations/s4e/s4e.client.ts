@@ -93,4 +93,33 @@ export default class S4EClient {
       clearTimeout(timeout);
     }
   }
+
+  async getPlanos(query: Record<string, unknown>) {
+    this.ensureConfigured();
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+
+    try {
+      const params = new URLSearchParams();
+      params.set("token", this.token);
+
+      Object.entries(query).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
+
+        params.set(key, String(value));
+      });
+
+      const response = await fetch(`${this.baseUrl}/api/plano/planos?${params.toString()}`, {
+        method: "GET",
+        signal: controller.signal
+      });
+
+      return this.parseResponse(response);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 }

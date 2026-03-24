@@ -73,6 +73,8 @@ export interface ClienteTratamentoInput {
   valor_coberto: number;
   valor_coparticipacao: number;
   origem: string;
+  referencia_externa?: string | null;
+  payload?: Record<string, unknown> | null;
 }
 
 export interface ClienteEnderecoPrincipalRecord {
@@ -102,4 +104,5 @@ export default interface ClienteCarteiraRepository {
   listarContatos(clienteId: number): Promise<ClienteContatoRecord[]>;
   insertPagamento(input: ClientePagamentoInput): Promise<ClientePagamentoRecord>;
   insertTratamento(input: ClienteTratamentoInput): Promise<ClienteTratamentoRecord>;
+  hasTratamentoByReferenciaExterna(clienteId: number, referenciaExterna: string): Promise<boolean>;
 }

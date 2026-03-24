@@ -58,17 +58,23 @@ class UsuarioDbRepository {
         senha_hash,
         ativo,
         adesionista,
+        operador,
+        supervisor,
+        supervisor_usuario_id,
         created_at,
         updated_at
       )
-      VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
       RETURNING *
       `, [
             entity.props.nome,
             entity.props.email,
             entity.props.senha_hash,
             entity.props.ativo !== false,
-            entity.props.adesionista === true
+            entity.props.adesionista === true,
+            entity.props.operador === true,
+            entity.props.supervisor === true,
+            entity.props.supervisor_usuario_id ?? null
         ]);
         return new usuario_entity_1.default(rows[0]);
     }
@@ -80,6 +86,9 @@ class UsuarioDbRepository {
           senha_hash = $4,
           ativo = $5,
           adesionista = $6,
+          operador = $7,
+          supervisor = $8,
+          supervisor_usuario_id = $9,
           updated_at = NOW()
       WHERE id = $1
       RETURNING *
@@ -89,7 +98,10 @@ class UsuarioDbRepository {
             entity.props.email,
             entity.props.senha_hash,
             entity.props.ativo !== false,
-            entity.props.adesionista === true
+            entity.props.adesionista === true,
+            entity.props.operador === true,
+            entity.props.supervisor === true,
+            entity.props.supervisor_usuario_id ?? null
         ]);
         return new usuario_entity_1.default(rows[0]);
     }

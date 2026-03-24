@@ -7,6 +7,9 @@ export interface CriarPropostaMigracaoInput {
 
 export interface AcaoPropostaMigracaoInput {
   observacao?: string | null;
+  usuarioResponsavelValidacaoId?: number | null;
+  motivoPendencia?: string | null;
+  checklistValidacao?: Record<string, unknown> | null;
 }
 
 export interface EnviarPropostaMigracaoS4EInput {
@@ -19,7 +22,9 @@ export interface PropostaMigracaoAprovacaoOutput {
   nivel: number;
   status: string;
   usuarioResponsavelId: number | null;
+  usuarioResponsavelNome: string | null;
   usuarioAcaoId: number | null;
+  usuarioAcaoNome: string | null;
   observacao: string | null;
   acaoEm: string | null;
   createdAt: string | null;
@@ -37,6 +42,13 @@ export interface PropostaMigracaoOutput {
   aprovadoEm: string | null;
   dataEnvio: string | null;
   dataResposta: string | null;
+  usuarioResponsavelValidacaoId: number | null;
+  usuarioResponsavelValidacaoNome: string | null;
+  dataInicioValidacao: string | null;
+  dataConclusaoValidacao: string | null;
+  motivoPendencia: string | null;
+  observacaoValidacao: string | null;
+  checklistValidacao: Record<string, unknown> | null;
   createdAt: string | null;
   updatedAt: string | null;
   aprovacoes?: PropostaMigracaoAprovacaoOutput[];

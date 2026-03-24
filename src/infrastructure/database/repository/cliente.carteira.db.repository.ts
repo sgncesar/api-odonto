@@ -44,28 +44,89 @@ export default class ClienteCarteiraDbRepository implements ClienteCarteiraRepos
   async getResumo(clienteId: number): Promise<ClienteResumoCarteiraRecord> {
     const { rows } = await this.pool.query(
       `
-      SELECT
-        COALESCE(pg.total_pago, 0) AS total_pago,
-        COALESCE(tr.total_tratamentos, 0) AS total_tratamentos,
-        COALESCE(pg.quantidade_pagamentos, 0) AS quantidade_pagamentos,
-        COALESCE(tr.quantidade_tratamentos, 0) AS quantidade_tratamentos,
-        pg.ultimo_pagamento_em,
-        tr.ultimo_tratamento_em
-      FROM (
-        SELECT $1::bigint AS cliente_id
-      ) base
-      LEFT JOIN (
+      WITH base AS (
         SELECT
-          cliente_id,
-          SUM(valor_pago)::numeric(12,2) AS total_pago,
-          COUNT(*)::int AS quantidade_pagamentos,
-          MAX(data_pagamento) AS ultimo_pagamento_em
-        FROM public.cliente_pagamentos
-        WHERE cliente_id = $1
-          AND status <> 'CANCELADO'
-        GROUP BY cliente_id
-      ) pg ON pg.cliente_id = base.cliente_id
-      LEFT JOIN (
+          c.id AS cliente_id,
+          DATE_TRUNC(
+            'month',
+            COALESCE(cp.data_inicio, c.data_adesao, c.created_at::date, CURRENT_DATE)
+          )::date AS inicio_cobranca,
+          (
+            COALESCE(cp.valor_mensal, c.mensalidade_atual, 0)
+            + COALESCE(dep.total_dependentes, 0)
+          )::numeric(12,2) AS valor_mensal_familiar
+        FROM public.clientes c
+        LEFT JOIN LATERAL (
+          SELECT
+            data_inicio,
+            valor_mensal
+          FROM public.cliente_planos
+          WHERE cliente_id = c.id
+            AND atual = TRUE
+          ORDER BY data_inicio DESC NULLS LAST, id DESC
+          LIMIT 1
+        ) cp ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT
+            SUM(valor_plano)::numeric(12,2) AS total_dependentes
+          FROM public.dependentes
+          WHERE cliente_id = c.id
+            AND ativo = TRUE
+            AND situacao <> 'CANCELADO'
+        ) dep ON TRUE
+        WHERE c.id = $1
+      ),
+      pagamentos_calculados AS (
+        SELECT
+          base.cliente_id,
+          CASE
+            WHEN base.valor_mensal_familiar > 0
+             AND base.inicio_cobranca <= DATE_TRUNC('month', CURRENT_DATE)::date
+            THEN (
+              (
+                DATE_PART(
+                  'year',
+                  AGE(DATE_TRUNC('month', CURRENT_DATE)::date, base.inicio_cobranca)
+                )::int * 12
+              )
+              + DATE_PART(
+                'month',
+                AGE(DATE_TRUNC('month', CURRENT_DATE)::date, base.inicio_cobranca)
+              )::int
+              + 1
+            )
+            ELSE 0
+          END AS quantidade_pagamentos,
+          CASE
+            WHEN base.valor_mensal_familiar > 0
+             AND base.inicio_cobranca <= DATE_TRUNC('month', CURRENT_DATE)::date
+            THEN ROUND(
+              (
+                (
+                  DATE_PART(
+                    'year',
+                    AGE(DATE_TRUNC('month', CURRENT_DATE)::date, base.inicio_cobranca)
+                  )::int * 12
+                )
+                + DATE_PART(
+                  'month',
+                  AGE(DATE_TRUNC('month', CURRENT_DATE)::date, base.inicio_cobranca)
+                )::int
+                + 1
+              ) * base.valor_mensal_familiar,
+              2
+            )::numeric(12,2)
+            ELSE 0::numeric(12,2)
+          END AS total_pago,
+          CASE
+            WHEN base.valor_mensal_familiar > 0
+             AND base.inicio_cobranca <= DATE_TRUNC('month', CURRENT_DATE)::date
+            THEN CURRENT_DATE
+            ELSE NULL
+          END AS ultimo_pagamento_em
+        FROM base
+      ),
+      tratamentos AS (
         SELECT
           cliente_id,
           SUM(valor_tabela)::numeric(12,2) AS total_tratamentos,
@@ -74,7 +135,17 @@ export default class ClienteCarteiraDbRepository implements ClienteCarteiraRepos
         FROM public.cliente_tratamentos
         WHERE cliente_id = $1
         GROUP BY cliente_id
-      ) tr ON tr.cliente_id = base.cliente_id
+      )
+      SELECT
+        COALESCE(pg.total_pago, 0) AS total_pago,
+        COALESCE(tr.total_tratamentos, 0) AS total_tratamentos,
+        COALESCE(pg.quantidade_pagamentos, 0) AS quantidade_pagamentos,
+        COALESCE(tr.quantidade_tratamentos, 0) AS quantidade_tratamentos,
+        pg.ultimo_pagamento_em,
+        tr.ultimo_tratamento_em
+      FROM base
+      LEFT JOIN pagamentos_calculados pg ON pg.cliente_id = base.cliente_id
+      LEFT JOIN tratamentos tr ON tr.cliente_id = base.cliente_id
       `,
       [clienteId]
     );
@@ -92,15 +163,55 @@ export default class ClienteCarteiraDbRepository implements ClienteCarteiraRepos
   async listarHistorico(clienteId: number): Promise<ClienteHistoricoCarteiraRecord[]> {
     const { rows } = await this.pool.query(
       `
-      WITH pagamentos AS (
+      WITH base AS (
         SELECT
-          EXTRACT(YEAR FROM COALESCE(data_pagamento, competencia))::int AS ano,
-          SUM(valor_pago)::numeric(12,2) AS total_pago
-        FROM public.cliente_pagamentos
-        WHERE cliente_id = $1
-          AND COALESCE(data_pagamento, competencia) IS NOT NULL
-          AND status <> 'CANCELADO'
-        GROUP BY EXTRACT(YEAR FROM COALESCE(data_pagamento, competencia))
+          c.id AS cliente_id,
+          DATE_TRUNC(
+            'month',
+            COALESCE(cp.data_inicio, c.data_adesao, c.created_at::date, CURRENT_DATE)
+          )::date AS inicio_cobranca,
+          (
+            COALESCE(cp.valor_mensal, c.mensalidade_atual, 0)
+            + COALESCE(dep.total_dependentes, 0)
+          )::numeric(12,2) AS valor_mensal_familiar
+        FROM public.clientes c
+        LEFT JOIN LATERAL (
+          SELECT
+            data_inicio,
+            valor_mensal
+          FROM public.cliente_planos
+          WHERE cliente_id = c.id
+            AND atual = TRUE
+          ORDER BY data_inicio DESC NULLS LAST, id DESC
+          LIMIT 1
+        ) cp ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT
+            SUM(valor_plano)::numeric(12,2) AS total_dependentes
+          FROM public.dependentes
+          WHERE cliente_id = c.id
+            AND ativo = TRUE
+            AND situacao <> 'CANCELADO'
+        ) dep ON TRUE
+        WHERE c.id = $1
+      ),
+      pagamentos AS (
+        SELECT
+          EXTRACT(YEAR FROM serie.competencia)::int AS ano,
+          SUM(serie.valor_mensal_familiar)::numeric(12,2) AS total_pago
+        FROM (
+          SELECT
+            GENERATE_SERIES(
+              base.inicio_cobranca,
+              DATE_TRUNC('month', CURRENT_DATE)::date,
+              INTERVAL '1 month'
+            )::date AS competencia,
+            base.valor_mensal_familiar
+          FROM base
+          WHERE base.valor_mensal_familiar > 0
+            AND base.inicio_cobranca <= DATE_TRUNC('month', CURRENT_DATE)::date
+        ) serie
+        GROUP BY EXTRACT(YEAR FROM serie.competencia)
       ),
       tratamentos AS (
         SELECT
@@ -274,8 +385,10 @@ export default class ClienteCarteiraDbRepository implements ClienteCarteiraRepos
         valor_tabela,
         valor_coberto,
         valor_coparticipacao,
-        origem
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        origem,
+        referencia_externa,
+        payload
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
       RETURNING
         id,
         dependente_id,
@@ -297,10 +410,27 @@ export default class ClienteCarteiraDbRepository implements ClienteCarteiraRepos
         input.valor_tabela,
         input.valor_coberto,
         input.valor_coparticipacao,
-        input.origem
+        input.origem,
+        input.referencia_externa ?? null,
+        input.payload ?? null
       ]
     );
 
     return rows[0];
+  }
+
+  async hasTratamentoByReferenciaExterna(clienteId: number, referenciaExterna: string): Promise<boolean> {
+    const { rows } = await this.pool.query(
+      `
+      SELECT 1
+      FROM public.cliente_tratamentos
+      WHERE cliente_id = $1
+        AND referencia_externa = $2
+      LIMIT 1
+      `,
+      [clienteId, referenciaExterna]
+    );
+
+    return !!rows[0];
   }
 }

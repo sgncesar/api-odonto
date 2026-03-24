@@ -13,4 +13,5 @@ export default interface SimulacaoMigracaoRepository {
     status: string,
     aprovadoPorUsuarioId?: number | null
   ): Promise<SimulacaoMigracaoEntity>;
+  excluir(id: number): Promise<void>;
 }

@@ -45,6 +45,10 @@ class PropostaMigracaoController {
             const propostas = await this.propostaService.listar();
             return res.status(status.OK).json(proposta_migracao_mapper_1.default.toOutputList(propostas));
         };
+        this.listarValidadores = async (req, res) => {
+            const validadores = await this.propostaService.listarValidadores(req.user?.id);
+            return res.status(status.OK).json(validadores);
+        };
         this.buscarPorId = async (req, res) => {
             const result = await this.propostaService.buscarPorId(Number(req.params.id));
             return res.status(status.OK).json(proposta_migracao_mapper_1.default.toOutput(result.proposta, result.aprovacoes));
@@ -52,6 +56,18 @@ class PropostaMigracaoController {
         this.criar = async (req, res) => {
             const result = await this.propostaService.criar(req.body, req.user?.id);
             return res.status(status.CREATED).json(proposta_migracao_mapper_1.default.toOutput(result.proposta, result.aprovacoes));
+        };
+        this.salvarValidacao = async (req, res) => {
+            const result = await this.propostaService.salvarValidacao(Number(req.params.id), req.body, req.user?.id);
+            return res.status(status.OK).json(proposta_migracao_mapper_1.default.toOutput(result.proposta, result.aprovacoes));
+        };
+        this.iniciarValidacao = async (req, res) => {
+            const result = await this.propostaService.iniciarValidacao(Number(req.params.id), req.body, req.user?.id);
+            return res.status(status.OK).json(proposta_migracao_mapper_1.default.toOutput(result.proposta, result.aprovacoes));
+        };
+        this.registrarPendencia = async (req, res) => {
+            const result = await this.propostaService.registrarPendencia(Number(req.params.id), req.body, req.user?.id);
+            return res.status(status.OK).json(proposta_migracao_mapper_1.default.toOutput(result.proposta, result.aprovacoes));
         };
         this.aprovar = async (req, res) => {
             const result = await this.propostaService.aprovar(Number(req.params.id), req.body, req.user?.id);
@@ -64,6 +80,10 @@ class PropostaMigracaoController {
         this.enviarParaS4E = async (req, res) => {
             const result = await this.propostaService.enviarParaS4E(Number(req.params.id), req.body, req.user?.id);
             return res.status(status.OK).json(proposta_migracao_mapper_1.default.toOutput(result.proposta, result.aprovacoes));
+        };
+        this.excluir = async (req, res) => {
+            await this.propostaService.excluir(Number(req.params.id));
+            return res.status(status.NO_CONTENT).send();
         };
     }
 }

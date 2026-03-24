@@ -8,6 +8,9 @@ class SegurancaUsuarioMapper {
             email: String(entity.props.email || ""),
             ativo: entity.props.ativo !== false,
             adesionista: entity.props.adesionista === true,
+            operador: entity.props.operador === true,
+            supervisor: entity.props.supervisor === true,
+            supervisorUsuarioId: entity.props.supervisor_usuario_id ? Number(entity.props.supervisor_usuario_id) : null,
             ultimoLoginEm: entity.props.ultimo_login_em
                 ? entity.props.ultimo_login_em.toISOString()
                 : null,

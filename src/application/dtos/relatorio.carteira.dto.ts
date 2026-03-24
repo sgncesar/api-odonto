@@ -46,3 +46,27 @@ export interface RelatorioCarteiraClienteDTO {
   ultimoPagamentoEm: string | null;
   ultimoTratamentoEm: string | null;
 }
+
+export interface RelatorioCarteiraContatoDTO {
+  clienteId: number;
+  nome: string;
+  cpf: string | null;
+  numeroCarteira: string | null;
+  empresaConvenioNome: string | null;
+  vendedorNome: string | null;
+  tipoContato: string;
+  valor: string;
+  principal: boolean;
+}
+
+export interface RelatorioCarteiraResumoOperacionalDTO {
+  id: number | null;
+  nome: string;
+  totalClientes: number;
+  totalAtivos: number;
+  totalSemVendedor: number;
+  totalMensalidade: number;
+  totalPago: number;
+  totalUsufruido: number;
+  totalOperacoesConcluidas: number;
+}

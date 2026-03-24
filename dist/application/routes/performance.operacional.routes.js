@@ -1,0 +1,22 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const database_pg_1 = require("../../infrastructure/config/database.pg");
+const performance_operacional_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/performance.operacional.db.repository"));
+const performance_operacional_controller_1 = __importDefault(require("../controllers/performance.operacional.controller"));
+const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
+const authorize_1 = __importDefault(require("../middlewares/authorize"));
+const performance_operacional_service_1 = __importDefault(require("../services/performance.operacional.service"));
+const routes = (0, express_1.Router)();
+const repository = new performance_operacional_db_repository_1.default(database_pg_1.pgPool);
+const service = new performance_operacional_service_1.default(repository);
+const controller = new performance_operacional_controller_1.default(service);
+routes.use(authenticate_1.default);
+routes.get("/resumo", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.resumo);
+routes.post("/metas", (0, authorize_1.default)("USUARIO_ATUALIZAR"), controller.salvarMeta);
+routes.post("/comissoes", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.salvarComissao);
+routes.post("/premiacoes", (0, authorize_1.default)("CARTEIRA_CLIENTE_LISTAR"), controller.salvarPremiacao);
+exports.default = routes;

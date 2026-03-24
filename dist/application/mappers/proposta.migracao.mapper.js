@@ -9,7 +9,9 @@ class PropostaMigracaoMapper {
             nivel: Number(p.nivel),
             status: p.status,
             usuarioResponsavelId: p.usuario_responsavel_id ?? null,
+            usuarioResponsavelNome: p.usuario_responsavel_nome ?? null,
             usuarioAcaoId: p.usuario_acao_id ?? null,
+            usuarioAcaoNome: p.usuario_acao_nome ?? null,
             observacao: p.observacao ?? null,
             acaoEm: p.acao_em ? p.acao_em.toISOString() : null,
             createdAt: p.created_at ? p.created_at.toISOString() : null
@@ -29,6 +31,13 @@ class PropostaMigracaoMapper {
             aprovadoEm: p.aprovado_em ? p.aprovado_em.toISOString() : null,
             dataEnvio: p.data_envio ? p.data_envio.toISOString() : null,
             dataResposta: p.data_resposta ? p.data_resposta.toISOString() : null,
+            usuarioResponsavelValidacaoId: p.usuario_responsavel_validacao_id ?? null,
+            usuarioResponsavelValidacaoNome: p.usuario_responsavel_validacao_nome ?? null,
+            dataInicioValidacao: p.data_inicio_validacao ? p.data_inicio_validacao.toISOString() : null,
+            dataConclusaoValidacao: p.data_conclusao_validacao ? p.data_conclusao_validacao.toISOString() : null,
+            motivoPendencia: p.motivo_pendencia ?? null,
+            observacaoValidacao: p.observacao_validacao ?? null,
+            checklistValidacao: p.checklist_validacao ?? null,
             createdAt: p.created_at ? p.created_at.toISOString() : null,
             updatedAt: p.updated_at ? p.updated_at.toISOString() : null,
             aprovacoes: aprovacoes

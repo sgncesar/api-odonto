@@ -12,44 +12,44 @@ class RelatorioCarteiraDbRepository {
     constructor(pool) {
         this.pool = pool;
     }
-    buildFilters(filters) {
+    buildFilters(filters, alias = "c") {
         const clauses = [];
         const values = [];
         if (filters.q) {
             values.push(`%${filters.q.trim()}%`);
             const param = `$${values.length}`;
             clauses.push(`(
-        c.nome ILIKE ${param}
-        OR COALESCE(c.cpf, '') ILIKE ${param}
-        OR COALESCE(c.numero_carteira, '') ILIKE ${param}
+        ${alias}.nome ILIKE ${param}
+        OR COALESCE(${alias}.cpf, '') ILIKE ${param}
+        OR COALESCE(${alias}.numero_carteira, '') ILIKE ${param}
       )`);
         }
         if (filters.vendedorId) {
             values.push(filters.vendedorId);
-            clauses.push(`c.vendedor_id = $${values.length}`);
+            clauses.push(`${alias}.vendedor_id = $${values.length}`);
         }
         if (filters.empresaConvenioId) {
             values.push(filters.empresaConvenioId);
-            clauses.push(`c.empresa_convenio_id = $${values.length}`);
+            clauses.push(`${alias}.empresa_convenio_id = $${values.length}`);
         }
         if (filters.reparticaoId) {
             values.push(filters.reparticaoId);
-            clauses.push(`c.reparticao_id = $${values.length}`);
+            clauses.push(`${alias}.reparticao_id = $${values.length}`);
         }
         if (filters.formaPagamentoId) {
             values.push(filters.formaPagamentoId);
-            clauses.push(`c.forma_pagamento_id = $${values.length}`);
+            clauses.push(`${alias}.forma_pagamento_id = $${values.length}`);
         }
         if (filters.situacao) {
             values.push(filters.situacao.trim().toUpperCase());
-            clauses.push(`UPPER(COALESCE(c.situacao, '')) = $${values.length}`);
+            clauses.push(`UPPER(COALESCE(${alias}.situacao, '')) = $${values.length}`);
         }
         if (filters.ativo !== undefined) {
             values.push(filters.ativo);
-            clauses.push(`c.ativo = $${values.length}`);
+            clauses.push(`${alias}.ativo = $${values.length}`);
         }
         if (filters.semVendedor === true) {
-            clauses.push("c.vendedor_id IS NULL");
+            clauses.push(`${alias}.vendedor_id IS NULL`);
         }
         return {
             where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "",
@@ -149,18 +149,12 @@ class RelatorioCarteiraDbRepository {
         LEFT JOIN public.vendedores v ON v.id = c.vendedor_id
         LEFT JOIN public.formas_pagamento fp ON fp.id = c.forma_pagamento_id
         LEFT JOIN (
-          SELECT
-            cliente_id,
-            COALESCE(SUM(valor_pago), 0) AS total_pago,
-            MAX(data_pagamento) AS ultimo_pagamento_em
+          SELECT cliente_id, COALESCE(SUM(valor_pago), 0) AS total_pago, MAX(data_pagamento) AS ultimo_pagamento_em
           FROM public.cliente_pagamentos
           GROUP BY cliente_id
         ) pg ON pg.cliente_id = c.id
         LEFT JOIN (
-          SELECT
-            cliente_id,
-            COALESCE(SUM(valor_tabela), 0) AS total_usufruido,
-            MAX(data_atendimento) AS ultimo_tratamento_em
+          SELECT cliente_id, COALESCE(SUM(valor_tabela), 0) AS total_usufruido, MAX(data_atendimento) AS ultimo_tratamento_em
           FROM public.cliente_tratamentos
           GROUP BY cliente_id
         ) tr ON tr.cliente_id = c.id
@@ -185,6 +179,172 @@ class RelatorioCarteiraDbRepository {
             saldoCarteira: Number(row.saldo_carteira ?? 0),
             ultimoPagamentoEm: row.ultimo_pagamento_em ? new Date(String(row.ultimo_pagamento_em)).toISOString() : null,
             ultimoTratamentoEm: row.ultimo_tratamento_em ? new Date(String(row.ultimo_tratamento_em)).toISOString() : null
+        }));
+    }
+    async listarContatos(filters, tipos) {
+        const { where, values } = this.buildFilters(filters);
+        values.push(tipos);
+        const tiposParam = `$${values.length}`;
+        const result = await this.pool.query(`
+        SELECT
+          c.id AS cliente_id,
+          c.nome,
+          c.cpf,
+          c.numero_carteira,
+          ec.nome_fantasia AS empresa_convenio_nome,
+          v.nome AS vendedor_nome,
+          tc.codigo AS tipo_contato,
+          cc.valor,
+          COALESCE(cc.principal, FALSE) AS principal
+        FROM public.clientes c
+        INNER JOIN public.clientes_contatos cc ON cc.cliente_id = c.id
+        INNER JOIN public.tipos_contato tc ON tc.id = cc.tipo_contato_id
+        LEFT JOIN public.empresas_convenio ec ON ec.id = c.empresa_convenio_id
+        LEFT JOIN public.vendedores v ON v.id = c.vendedor_id
+        ${where}
+        ${where ? `AND` : `WHERE`} tc.codigo = ANY(${tiposParam})
+        ORDER BY c.nome ASC, cc.principal DESC, tc.codigo ASC, cc.valor ASC
+      `, values);
+        return result.rows.map((row) => ({
+            clienteId: Number(row.cliente_id),
+            nome: String(row.nome ?? ""),
+            cpf: row.cpf ? String(row.cpf) : null,
+            numeroCarteira: row.numero_carteira ? String(row.numero_carteira) : null,
+            empresaConvenioNome: row.empresa_convenio_nome ? String(row.empresa_convenio_nome) : null,
+            vendedorNome: row.vendedor_nome ? String(row.vendedor_nome) : null,
+            tipoContato: String(row.tipo_contato ?? ""),
+            valor: String(row.valor ?? ""),
+            principal: Boolean(row.principal)
+        }));
+    }
+    async listarResumoPorVendedor(filters) {
+        const { where, values } = this.buildFilters(filters);
+        const result = await this.pool.query(`
+        SELECT
+          v.id,
+          COALESCE(v.nome, 'Sem vendedor') AS nome,
+          COUNT(c.id)::int AS total_clientes,
+          COUNT(c.id) FILTER (WHERE c.ativo = TRUE)::int AS total_ativos,
+          COUNT(c.id) FILTER (WHERE c.vendedor_id IS NULL)::int AS total_sem_vendedor,
+          COALESCE(SUM(c.mensalidade_atual), 0)::numeric(12,2) AS total_mensalidade,
+          COALESCE(SUM(pg.total_pago), 0)::numeric(12,2) AS total_pago,
+          COALESCE(SUM(tr.total_usufruido), 0)::numeric(12,2) AS total_usufruido,
+          COUNT(DISTINCT CASE WHEN pm.status = 'ENVIADA' THEN pm.id END)::int AS total_operacoes_concluidas
+        FROM public.clientes c
+        LEFT JOIN public.vendedores v ON v.id = c.vendedor_id
+        LEFT JOIN (
+          SELECT cliente_id, COALESCE(SUM(valor_pago), 0) AS total_pago
+          FROM public.cliente_pagamentos
+          GROUP BY cliente_id
+        ) pg ON pg.cliente_id = c.id
+        LEFT JOIN (
+          SELECT cliente_id, COALESCE(SUM(valor_tabela), 0) AS total_usufruido
+          FROM public.cliente_tratamentos
+          GROUP BY cliente_id
+        ) tr ON tr.cliente_id = c.id
+        LEFT JOIN public.simulacoes_migracao sm ON sm.cliente_id = c.id
+        LEFT JOIN public.propostas_migracao pm ON pm.simulacao_id = sm.id
+        ${where}
+        GROUP BY v.id, COALESCE(v.nome, 'Sem vendedor')
+        ORDER BY total_clientes DESC, nome ASC
+      `, values);
+        return result.rows.map((row) => ({
+            id: row.id ? Number(row.id) : null,
+            nome: String(row.nome ?? ""),
+            totalClientes: Number(row.total_clientes ?? 0),
+            totalAtivos: Number(row.total_ativos ?? 0),
+            totalSemVendedor: Number(row.total_sem_vendedor ?? 0),
+            totalMensalidade: Number(row.total_mensalidade ?? 0),
+            totalPago: Number(row.total_pago ?? 0),
+            totalUsufruido: Number(row.total_usufruido ?? 0),
+            totalOperacoesConcluidas: Number(row.total_operacoes_concluidas ?? 0)
+        }));
+    }
+    async listarResumoPorEmpresa(filters) {
+        const { where, values } = this.buildFilters(filters);
+        const result = await this.pool.query(`
+        SELECT
+          ec.id,
+          COALESCE(ec.nome_fantasia, 'Sem empresa') AS nome,
+          COUNT(c.id)::int AS total_clientes,
+          COUNT(c.id) FILTER (WHERE c.ativo = TRUE)::int AS total_ativos,
+          COUNT(c.id) FILTER (WHERE c.vendedor_id IS NULL)::int AS total_sem_vendedor,
+          COALESCE(SUM(c.mensalidade_atual), 0)::numeric(12,2) AS total_mensalidade,
+          COALESCE(SUM(pg.total_pago), 0)::numeric(12,2) AS total_pago,
+          COALESCE(SUM(tr.total_usufruido), 0)::numeric(12,2) AS total_usufruido,
+          COUNT(DISTINCT CASE WHEN pm.status = 'ENVIADA' THEN pm.id END)::int AS total_operacoes_concluidas
+        FROM public.clientes c
+        LEFT JOIN public.empresas_convenio ec ON ec.id = c.empresa_convenio_id
+        LEFT JOIN (
+          SELECT cliente_id, COALESCE(SUM(valor_pago), 0) AS total_pago
+          FROM public.cliente_pagamentos
+          GROUP BY cliente_id
+        ) pg ON pg.cliente_id = c.id
+        LEFT JOIN (
+          SELECT cliente_id, COALESCE(SUM(valor_tabela), 0) AS total_usufruido
+          FROM public.cliente_tratamentos
+          GROUP BY cliente_id
+        ) tr ON tr.cliente_id = c.id
+        LEFT JOIN public.simulacoes_migracao sm ON sm.cliente_id = c.id
+        LEFT JOIN public.propostas_migracao pm ON pm.simulacao_id = sm.id
+        ${where}
+        GROUP BY ec.id, COALESCE(ec.nome_fantasia, 'Sem empresa')
+        ORDER BY total_clientes DESC, nome ASC
+      `, values);
+        return result.rows.map((row) => ({
+            id: row.id ? Number(row.id) : null,
+            nome: String(row.nome ?? ""),
+            totalClientes: Number(row.total_clientes ?? 0),
+            totalAtivos: Number(row.total_ativos ?? 0),
+            totalSemVendedor: Number(row.total_sem_vendedor ?? 0),
+            totalMensalidade: Number(row.total_mensalidade ?? 0),
+            totalPago: Number(row.total_pago ?? 0),
+            totalUsufruido: Number(row.total_usufruido ?? 0),
+            totalOperacoesConcluidas: Number(row.total_operacoes_concluidas ?? 0)
+        }));
+    }
+    async listarOperacoesConcluidasPorVendedor(filters) {
+        const { where, values } = this.buildFilters(filters);
+        const result = await this.pool.query(`
+        SELECT
+          v.id,
+          COALESCE(v.nome, 'Sem vendedor') AS nome,
+          COUNT(DISTINCT c.id)::int AS total_clientes,
+          COUNT(DISTINCT c.id) FILTER (WHERE c.ativo = TRUE)::int AS total_ativos,
+          COUNT(DISTINCT c.id) FILTER (WHERE c.vendedor_id IS NULL)::int AS total_sem_vendedor,
+          COALESCE(SUM(DISTINCT c.mensalidade_atual), 0)::numeric(12,2) AS total_mensalidade,
+          COALESCE(SUM(DISTINCT pg.total_pago), 0)::numeric(12,2) AS total_pago,
+          COALESCE(SUM(DISTINCT tr.total_usufruido), 0)::numeric(12,2) AS total_usufruido,
+          COUNT(DISTINCT pm.id)::int AS total_operacoes_concluidas
+        FROM public.propostas_migracao pm
+        INNER JOIN public.simulacoes_migracao sm ON sm.id = pm.simulacao_id
+        INNER JOIN public.clientes c ON c.id = sm.cliente_id
+        LEFT JOIN public.vendedores v ON v.id = c.vendedor_id
+        LEFT JOIN (
+          SELECT cliente_id, COALESCE(SUM(valor_pago), 0) AS total_pago
+          FROM public.cliente_pagamentos
+          GROUP BY cliente_id
+        ) pg ON pg.cliente_id = c.id
+        LEFT JOIN (
+          SELECT cliente_id, COALESCE(SUM(valor_tabela), 0) AS total_usufruido
+          FROM public.cliente_tratamentos
+          GROUP BY cliente_id
+        ) tr ON tr.cliente_id = c.id
+        ${where}
+        ${where ? `AND` : `WHERE`} pm.status = 'ENVIADA'
+        GROUP BY v.id, COALESCE(v.nome, 'Sem vendedor')
+        ORDER BY total_operacoes_concluidas DESC, nome ASC
+      `, values);
+        return result.rows.map((row) => ({
+            id: row.id ? Number(row.id) : null,
+            nome: String(row.nome ?? ""),
+            totalClientes: Number(row.total_clientes ?? 0),
+            totalAtivos: Number(row.total_ativos ?? 0),
+            totalSemVendedor: Number(row.total_sem_vendedor ?? 0),
+            totalMensalidade: Number(row.total_mensalidade ?? 0),
+            totalPago: Number(row.total_pago ?? 0),
+            totalUsufruido: Number(row.total_usufruido ?? 0),
+            totalOperacoesConcluidas: Number(row.total_operacoes_concluidas ?? 0)
         }));
     }
 }

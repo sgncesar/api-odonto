@@ -117,6 +117,34 @@ export default class ClienteDbRepository implements ClienteRepository {
     return rows[0] ? new ClienteEntity(rows[0]) : null;
   }
 
+  async getByNumeroCarteira(numeroCarteira: string): Promise<ClienteEntity | null> {
+    const { rows } = await this.pool.query(
+      `SELECT * FROM public.clientes WHERE numero_carteira = $1`,
+      [numeroCarteira]
+    );
+
+    return rows[0] ? new ClienteEntity(rows[0]) : null;
+  }
+
+  async buscarPorNomeENascimento(nome: string, dataNascimento: Date | null): Promise<ClienteEntity | null> {
+    const normalizedName = String(nome || '').trim();
+    if (!normalizedName) return null;
+
+    const { rows } = await this.pool.query(
+      `
+      SELECT *
+      FROM public.clientes
+      WHERE UPPER(nome) = UPPER($1)
+        AND ($2::date IS NULL OR data_nascimento = $2::date)
+      ORDER BY id
+      LIMIT 1
+      `,
+      [normalizedName, dataNascimento ? dataNascimento.toISOString().slice(0, 10) : null]
+    );
+
+    return rows[0] ? new ClienteEntity(rows[0]) : null;
+  }
+
   async insert(entity: ClienteEntity): Promise<ClienteEntity> {
     const p = entity.props;
 

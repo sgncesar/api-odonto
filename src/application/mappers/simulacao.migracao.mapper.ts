@@ -5,6 +5,11 @@ import {
   SimulacaoMigracaoOutput
 } from "../dtos/simulacao.migracao.dto";
 
+function safeNumber(value: unknown): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 export default class SimulacaoMigracaoMapper {
   static itemToOutput(entity: SimulacaoMigracaoItemEntity): SimulacaoMigracaoItemOutput {
     const p = entity.props;
@@ -14,9 +19,9 @@ export default class SimulacaoMigracaoMapper {
       tipoItem: p.tipo_item,
       referencia: p.referencia ?? null,
       descricao: p.descricao,
-      valorBase: Number(p.valor_base ?? 0),
+      valorBase: safeNumber(p.valor_base),
       percentual: p.percentual ?? null,
-      valorResultante: Number(p.valor_resultante ?? 0),
+      valorResultante: safeNumber(p.valor_resultante),
       ordem: Number(p.ordem ?? 0),
       createdAt: p.created_at ? p.created_at.toISOString() : null
     };
@@ -34,13 +39,13 @@ export default class SimulacaoMigracaoMapper {
       planoAtualId: p.plano_atual_id ?? null,
       planoSugeridoId: p.plano_sugerido_id ?? null,
       indiceNome: p.indice_nome,
-      valorMensalidadeAtual: Number(p.valor_mensalidade_atual ?? 0),
-      valorMensalidadeCorrigida: Number(p.valor_mensalidade_corrigida ?? 0),
-      valorMensalidadeSugerida: Number(p.valor_mensalidade_sugerida ?? 0),
-      diferencaAbsoluta: Number(p.diferenca_absoluta ?? 0),
-      diferencaPercentual: Number(p.diferenca_percentual ?? 0),
-      cashbackEstimado: Number(p.cashback_estimado ?? 0),
-      indicacaoEstimado: Number(p.indicacao_estimado ?? 0),
+      valorMensalidadeAtual: safeNumber(p.valor_mensalidade_atual),
+      valorMensalidadeCorrigida: safeNumber(p.valor_mensalidade_corrigida),
+      valorMensalidadeSugerida: safeNumber(p.valor_mensalidade_sugerida),
+      diferencaAbsoluta: safeNumber(p.diferenca_absoluta),
+      diferencaPercentual: safeNumber(p.diferenca_percentual),
+      cashbackEstimado: safeNumber(p.cashback_estimado),
+      indicacaoEstimado: safeNumber(p.indicacao_estimado),
       status: p.status ?? "RASCUNHO",
       payloadCalculo: p.payload_calculo ?? null,
       criadoPorUsuarioId: p.criado_por_usuario_id ?? null,

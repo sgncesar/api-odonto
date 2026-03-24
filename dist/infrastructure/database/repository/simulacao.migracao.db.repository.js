@@ -120,5 +120,11 @@ class SimulacaoMigracaoDbRepository {
       `, [status, aprovadoPorUsuarioId ?? null, id]);
         return new simulacao_migracao_entity_1.default(rows[0]);
     }
+    async excluir(id) {
+        await this.pool.query(`
+      DELETE FROM public.simulacoes_migracao
+      WHERE id = $1
+      `, [id]);
+    }
 }
 exports.default = SimulacaoMigracaoDbRepository;

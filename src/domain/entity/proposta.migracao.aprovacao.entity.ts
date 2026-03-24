@@ -4,7 +4,9 @@ export interface PropostaMigracaoAprovacaoProps {
   nivel: number;
   status: string;
   usuario_responsavel_id?: number | null;
+  usuario_responsavel_nome?: string | null;
   usuario_acao_id?: number | null;
+  usuario_acao_nome?: string | null;
   observacao?: string | null;
   acao_em?: Date | null;
   created_at?: Date;

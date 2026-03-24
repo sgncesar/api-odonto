@@ -10,12 +10,16 @@ const plano_controller_1 = __importDefault(require("../controllers/plano.control
 const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
 const authorize_1 = __importDefault(require("../middlewares/authorize"));
 const plano_service_1 = __importDefault(require("../services/plano.service"));
+const s4e_client_1 = __importDefault(require("../../infrastructure/integrations/s4e/s4e.client"));
 const routes = (0, express_1.Router)();
 const planoRepository = new plano_db_repository_1.default(database_pg_1.pgPool);
-const planoService = new plano_service_1.default(planoRepository);
+const s4eClient = new s4e_client_1.default();
+const planoService = new plano_service_1.default(planoRepository, s4eClient);
 const planoController = new plano_controller_1.default(planoService);
 routes.use(authenticate_1.default);
 routes.get("/", (0, authorize_1.default)("PLANO_LISTAR"), planoController.listar);
+routes.post("/importacao-s4e/preview", (0, authorize_1.default)("PLANO_GERENCIAR"), planoController.previewImportacaoS4E);
+routes.post("/importacao-s4e", (0, authorize_1.default)("PLANO_GERENCIAR"), planoController.importarS4E);
 routes.get("/:id", (0, authorize_1.default)("PLANO_LISTAR"), planoController.buscarPorId);
 routes.post("/", (0, authorize_1.default)("PLANO_GERENCIAR"), planoController.criar);
 routes.put("/:id", (0, authorize_1.default)("PLANO_GERENCIAR"), planoController.atualizar);

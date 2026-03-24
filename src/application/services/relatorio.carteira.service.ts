@@ -1,7 +1,9 @@
 import {
   RelatorioCarteiraClienteDTO,
+  RelatorioCarteiraContatoDTO,
   RelatorioCarteiraFiltroDTO,
-  RelatorioCarteiraResumoDTO
+  RelatorioCarteiraResumoDTO,
+  RelatorioCarteiraResumoOperacionalDTO
 } from "../dtos/relatorio.carteira.dto";
 import RelatorioCarteiraDbRepository from "../../infrastructure/database/repository/relatorio.carteira.db.repository";
 
@@ -16,26 +18,36 @@ export default class RelatorioCarteiraService {
     return this.repository.listarClientes(filters);
   }
 
+  async listarTelefones(filters: RelatorioCarteiraFiltroDTO): Promise<RelatorioCarteiraContatoDTO[]> {
+    return this.repository.listarContatos(filters, ["CELULAR", "FIXO", "WHATSAPP", "TRABALHO"]);
+  }
+
+  async listarEmails(filters: RelatorioCarteiraFiltroDTO): Promise<RelatorioCarteiraContatoDTO[]> {
+    return this.repository.listarContatos(filters, ["EMAIL"]);
+  }
+
+  async listarResumoVendedores(filters: RelatorioCarteiraFiltroDTO): Promise<RelatorioCarteiraResumoOperacionalDTO[]> {
+    return this.repository.listarResumoPorVendedor(filters);
+  }
+
+  async listarResumoEmpresas(filters: RelatorioCarteiraFiltroDTO): Promise<RelatorioCarteiraResumoOperacionalDTO[]> {
+    return this.repository.listarResumoPorEmpresa(filters);
+  }
+
+  async listarSemVendedor(filters: RelatorioCarteiraFiltroDTO): Promise<RelatorioCarteiraClienteDTO[]> {
+    return this.repository.listarClientes({ ...filters, semVendedor: true });
+  }
+
+  async listarOperacoesConcluidasPorVendedor(filters: RelatorioCarteiraFiltroDTO): Promise<RelatorioCarteiraResumoOperacionalDTO[]> {
+    return this.repository.listarOperacoesConcluidasPorVendedor(filters);
+  }
+
   async exportarCsv(filters: RelatorioCarteiraFiltroDTO): Promise<string> {
     const rows = await this.repository.listarClientes(filters);
     const header = [
-      "ID",
-      "NOME",
-      "CPF",
-      "CARTEIRA",
-      "SITUACAO",
-      "ATIVO",
-      "MENSALIDADE_ATUAL",
-      "DATA_ADESAO",
-      "EMPRESA",
-      "REPARTICAO",
-      "VENDEDOR",
-      "FORMA_PAGAMENTO",
-      "TOTAL_PAGO",
-      "TOTAL_USUFRUIDO",
-      "SALDO_CARTEIRA",
-      "ULTIMO_PAGAMENTO_EM",
-      "ULTIMO_TRATAMENTO_EM"
+      "ID", "NOME", "CPF", "CARTEIRA", "SITUACAO", "ATIVO", "MENSALIDADE_ATUAL", "DATA_ADESAO",
+      "EMPRESA", "REPARTICAO", "VENDEDOR", "FORMA_PAGAMENTO", "TOTAL_PAGO", "TOTAL_USUFRUIDO",
+      "SALDO_CARTEIRA", "ULTIMO_PAGAMENTO_EM", "ULTIMO_TRATAMENTO_EM"
     ];
 
     const csvRows = rows.map((row) => [
@@ -58,12 +70,49 @@ export default class RelatorioCarteiraService {
       this.formatDate(row.ultimoTratamentoEm)
     ]);
 
-    return [header, ...csvRows].map((cols) => cols.map((value) => this.escapeCsv(value)).join(";")).join("\n");
+    return this.toCsv([header, ...csvRows]);
+  }
+
+  async exportarTelefonesCsv(filters: RelatorioCarteiraFiltroDTO): Promise<string> {
+    const rows = await this.listarTelefones(filters);
+    return this.toCsv([
+      ["CLIENTE_ID", "NOME", "CPF", "CARTEIRA", "EMPRESA", "VENDEDOR", "TIPO", "TELEFONE", "PRINCIPAL"],
+      ...rows.map((row) => [row.clienteId, row.nome, row.cpf ?? "", row.numeroCarteira ?? "", row.empresaConvenioNome ?? "", row.vendedorNome ?? "", row.tipoContato, row.valor, row.principal ? "SIM" : "NAO"])
+    ]);
+  }
+
+  async exportarEmailsCsv(filters: RelatorioCarteiraFiltroDTO): Promise<string> {
+    const rows = await this.listarEmails(filters);
+    return this.toCsv([
+      ["CLIENTE_ID", "NOME", "CPF", "CARTEIRA", "EMPRESA", "VENDEDOR", "TIPO", "EMAIL", "PRINCIPAL"],
+      ...rows.map((row) => [row.clienteId, row.nome, row.cpf ?? "", row.numeroCarteira ?? "", row.empresaConvenioNome ?? "", row.vendedorNome ?? "", row.tipoContato, row.valor, row.principal ? "SIM" : "NAO"])
+    ]);
+  }
+
+  async exportarResumoOperacionalCsv(rows: RelatorioCarteiraResumoOperacionalDTO[], primeiraColuna: string): Promise<string> {
+    return this.toCsv([
+      [primeiraColuna, "NOME", "TOTAL_CLIENTES", "TOTAL_ATIVOS", "TOTAL_SEM_VENDEDOR", "TOTAL_MENSALIDADE", "TOTAL_PAGO", "TOTAL_USUFRUIDO", "OPERACOES_CONCLUIDAS"],
+      ...rows.map((row) => [
+        row.id ?? "",
+        row.nome,
+        row.totalClientes,
+        row.totalAtivos,
+        row.totalSemVendedor,
+        row.totalMensalidade.toFixed(2),
+        row.totalPago.toFixed(2),
+        row.totalUsufruido.toFixed(2),
+        row.totalOperacoesConcluidas
+      ])
+    ]);
+  }
+
+  private toCsv(rows: Array<Array<string | number>>): string {
+    return rows.map((cols) => cols.map((value) => this.escapeCsv(value)).join(";")).join("\n");
   }
 
   private escapeCsv(value: string | number): string {
     const text = String(value ?? "");
-    const escaped = text.replace(/"/g, "\"\"");
+    const escaped = text.replace(/"/g, '""');
     return `"${escaped}"`;
   }
 

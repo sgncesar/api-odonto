@@ -23,6 +23,7 @@ export interface PreviewImportacaoClientesXlsOutput {
   criar: number;
   atualizar: number;
   ignorar: number;
+  planosIdentificados: number;
   itens: PreviewImportacaoClientesXlsItem[];
 }
 
@@ -35,5 +36,6 @@ export interface ImportarClientesXlsOutput {
   dependentesCriados: number;
   dependentesAtualizados: number;
   duplicadosIgnorados: number;
+  planosCatalogados: number;
   erros: string[];
 }

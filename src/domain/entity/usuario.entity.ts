@@ -5,6 +5,9 @@ export interface UsuarioProps {
   senha_hash: string;
   ativo?: boolean;
   adesionista?: boolean;
+  operador?: boolean;
+  supervisor?: boolean;
+  supervisor_usuario_id?: number | null;
   ultimo_login_em?: Date | null;
   created_at?: Date;
   updated_at?: Date;

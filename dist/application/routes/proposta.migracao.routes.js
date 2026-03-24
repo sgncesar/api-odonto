@@ -12,6 +12,7 @@ const plano_db_repository_1 = __importDefault(require("../../infrastructure/data
 const proposta_migracao_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/proposta.migracao.db.repository"));
 const s4e_associado_cache_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/s4e.associado.cache.db.repository"));
 const simulacao_migracao_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/simulacao.migracao.db.repository"));
+const usuarios_db_repository_1 = __importDefault(require("../../infrastructure/database/repository/usuarios.db.repository"));
 const s4e_client_1 = __importDefault(require("../../infrastructure/integrations/s4e/s4e.client"));
 const proposta_migracao_controller_1 = __importDefault(require("../controllers/proposta.migracao.controller"));
 const authenticate_1 = __importDefault(require("../middlewares/authenticate"));
@@ -26,12 +27,18 @@ const dependenteRepository = new dependente_db_repository_1.default(database_pg_
 const planoRepository = new plano_db_repository_1.default(database_pg_1.pgPool);
 const associadoCacheRepository = new s4e_associado_cache_db_repository_1.default(database_pg_1.pgPool);
 const s4eClient = new s4e_client_1.default();
-const service = new proposta_migracao_service_1.default(propostaRepository, simulacaoRepository, clienteRepository, clienteCarteiraRepository, dependenteRepository, planoRepository, associadoCacheRepository, s4eClient);
+const usuarioRepository = new usuarios_db_repository_1.default(database_pg_1.pgPool);
+const service = new proposta_migracao_service_1.default(propostaRepository, simulacaoRepository, clienteRepository, clienteCarteiraRepository, dependenteRepository, planoRepository, associadoCacheRepository, s4eClient, usuarioRepository);
 const controller = new proposta_migracao_controller_1.default(service);
 routes.use(authenticate_1.default);
+routes.get("/apoio/validadores", (0, authorize_1.default)("PROPOSTA_MIGRACAO_GERAR"), controller.listarValidadores);
 routes.get("/", (0, authorize_1.default)("PROPOSTA_MIGRACAO_GERAR"), controller.listar);
 routes.get("/:id", (0, authorize_1.default)("PROPOSTA_MIGRACAO_GERAR"), controller.buscarPorId);
 routes.post("/", (0, authorize_1.default)("PROPOSTA_MIGRACAO_GERAR"), controller.criar);
+routes.delete("/:id", (0, authorize_1.default)("PROPOSTA_MIGRACAO_GERAR"), controller.excluir);
+routes.post("/:id/salvar-validacao", (0, authorize_1.default)("SIMULACAO_MIGRACAO_APROVAR"), controller.salvarValidacao);
+routes.post("/:id/iniciar-validacao", (0, authorize_1.default)("SIMULACAO_MIGRACAO_APROVAR"), controller.iniciarValidacao);
+routes.post("/:id/pendenciar", (0, authorize_1.default)("SIMULACAO_MIGRACAO_APROVAR"), controller.registrarPendencia);
 routes.post("/:id/aprovar", (0, authorize_1.default)("SIMULACAO_MIGRACAO_APROVAR"), controller.aprovar);
 routes.post("/:id/reprovar", (0, authorize_1.default)("SIMULACAO_MIGRACAO_APROVAR"), controller.reprovar);
 routes.post("/:id/enviar-s4e", (0, authorize_1.default)("SIMULACAO_MIGRACAO_APROVAR"), controller.enviarParaS4E);

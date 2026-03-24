@@ -152,4 +152,14 @@ export default class SimulacaoMigracaoDbRepository implements SimulacaoMigracaoR
 
     return new SimulacaoMigracaoEntity(rows[0]);
   }
+  async excluir(id: number): Promise<void> {
+    await this.pool.query(
+      `
+      DELETE FROM public.simulacoes_migracao
+      WHERE id = $1
+      `,
+      [id]
+    );
+  }
+
 }

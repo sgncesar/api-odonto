@@ -11,6 +11,11 @@ export default class PropostaMigracaoController {
     return res.status(status.OK).json(PropostaMigracaoMapper.toOutputList(propostas));
   };
 
+  listarValidadores = async (req: Request, res: Response) => {
+    const validadores = await this.propostaService.listarValidadores(req.user?.id);
+    return res.status(status.OK).json(validadores);
+  };
+
   buscarPorId = async (req: Request, res: Response) => {
     const result = await this.propostaService.buscarPorId(Number(req.params.id));
     return res.status(status.OK).json(
@@ -21,6 +26,27 @@ export default class PropostaMigracaoController {
   criar = async (req: Request, res: Response) => {
     const result = await this.propostaService.criar(req.body, req.user?.id);
     return res.status(status.CREATED).json(
+      PropostaMigracaoMapper.toOutput(result.proposta, result.aprovacoes)
+    );
+  };
+
+  salvarValidacao = async (req: Request, res: Response) => {
+    const result = await this.propostaService.salvarValidacao(Number(req.params.id), req.body, req.user?.id);
+    return res.status(status.OK).json(
+      PropostaMigracaoMapper.toOutput(result.proposta, result.aprovacoes)
+    );
+  };
+
+  iniciarValidacao = async (req: Request, res: Response) => {
+    const result = await this.propostaService.iniciarValidacao(Number(req.params.id), req.body, req.user?.id);
+    return res.status(status.OK).json(
+      PropostaMigracaoMapper.toOutput(result.proposta, result.aprovacoes)
+    );
+  };
+
+  registrarPendencia = async (req: Request, res: Response) => {
+    const result = await this.propostaService.registrarPendencia(Number(req.params.id), req.body, req.user?.id);
+    return res.status(status.OK).json(
       PropostaMigracaoMapper.toOutput(result.proposta, result.aprovacoes)
     );
   };
@@ -44,5 +70,10 @@ export default class PropostaMigracaoController {
     return res.status(status.OK).json(
       PropostaMigracaoMapper.toOutput(result.proposta, result.aprovacoes)
     );
+  };
+
+  excluir = async (req: Request, res: Response) => {
+    await this.propostaService.excluir(Number(req.params.id));
+    return res.status(status.NO_CONTENT).send();
   };
 }

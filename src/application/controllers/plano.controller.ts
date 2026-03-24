@@ -10,7 +10,8 @@ export default class PlanoController {
     const planos = await this.planoService.listar({
       q: req.query.q ? String(req.query.q) : undefined,
       modalidade: req.query.modalidade ? String(req.query.modalidade) : undefined,
-      ativo: req.query.ativo !== undefined ? String(req.query.ativo) === "true" : undefined
+      ativo: req.query.ativo !== undefined ? String(req.query.ativo) === "true" : undefined,
+      s4eEmpresaId: req.query.s4eEmpresaId ? Number(req.query.s4eEmpresaId) : undefined
     });
 
     return res.status(status.OK).json(PlanoMapper.toOutputList(planos));
@@ -37,5 +38,15 @@ export default class PlanoController {
     const id = Number(req.params.id);
     await this.planoService.inativar(id);
     return res.status(status.NO_CONTENT).send();
+  };
+
+  previewImportacaoS4E = async (req: Request, res: Response) => {
+    const result = await this.planoService.previewImportacaoS4E(req.body);
+    return res.status(status.OK).json(result);
+  };
+
+  importarS4E = async (req: Request, res: Response) => {
+    const result = await this.planoService.importarS4E(req.body);
+    return res.status(status.OK).json(result);
   };
 }

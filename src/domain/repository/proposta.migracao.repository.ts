@@ -16,6 +16,13 @@ export default interface PropostaMigracaoRepository {
       aprovadoPorUsuarioId?: number | null;
       observacao?: string | null;
       documentoUrl?: string | null;
+      usuarioResponsavelValidacaoId?: number | null;
+      motivoPendencia?: string | null;
+      observacaoValidacao?: string | null;
+      checklistValidacao?: Record<string, unknown> | null;
+      iniciarValidacao?: boolean;
+      concluirValidacao?: boolean;
+      limparPendencia?: boolean;
     }
   ): Promise<PropostaMigracaoEntity>;
   registrarEnvioS4E(
@@ -33,4 +40,5 @@ export default interface PropostaMigracaoRepository {
     usuarioAcaoId?: number | null,
     observacao?: string | null
   ): Promise<void>;
+  excluir(id: number): Promise<void>;
 }

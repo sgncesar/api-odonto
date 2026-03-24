@@ -16,6 +16,8 @@ export default interface ClienteRepository {
   getById(id: number): Promise<ClienteEntity | null>;
   getByCpf(cpf: string): Promise<ClienteEntity | null>;
   getByCodigoExterno(codigoExterno: string): Promise<ClienteEntity | null>;
+  getByNumeroCarteira(numeroCarteira: string): Promise<ClienteEntity | null>;
+  buscarPorNomeENascimento(nome: string, dataNascimento: Date | null): Promise<ClienteEntity | null>;
   insert(entity: ClienteEntity): Promise<ClienteEntity>;
   update(id: number, entity: ClienteEntity): Promise<ClienteEntity>;
   inativar(id: number): Promise<void>;

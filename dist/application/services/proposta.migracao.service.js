@@ -49,25 +49,10 @@ function formatDate(value) {
 function onlyDigits(value) {
     return String(value || "").replace(/\D/g, "");
 }
-function getRequiredEnv(name) {
-    const value = String(process.env[name] || "").trim();
-    if (!value) {
-        throw new AppError_1.default(`Parametro ${name} nao configurado para envio S4E`, status.BAD_REQUEST);
-    }
-    return value;
-}
-function getRequiredEnvNumber(name) {
-    const value = Number(getRequiredEnv(name));
-    if (!Number.isFinite(value)) {
-        throw new AppError_1.default(`Parametro ${name} invalido para envio S4E`, status.BAD_REQUEST);
-    }
-    return value;
-}
 function getEnvNumber(name, fallback) {
     const raw = String(process.env[name] || "").trim();
-    if (!raw) {
+    if (!raw)
         return fallback;
-    }
     const value = Number(raw);
     return Number.isFinite(value) ? value : fallback;
 }
@@ -87,19 +72,55 @@ function mapSexoToS4E(value) {
 }
 function resolveContatoTipo(tipoCodigo) {
     const normalized = tipoCodigo.toUpperCase();
-    if (normalized === "EMAIL") {
+    if (normalized === "EMAIL")
         return getEnvNumber("S4E_TIPO_CONTATO_EMAIL", 4);
-    }
-    if (normalized === "CELULAR" || normalized === "WHATSAPP") {
+    if (normalized === "CELULAR" || normalized === "WHATSAPP")
         return getEnvNumber("S4E_TIPO_CONTATO_CELULAR", 2);
-    }
-    if (normalized === "FIXO" || normalized === "TRABALHO") {
+    if (normalized === "FIXO" || normalized === "TRABALHO")
         return getEnvNumber("S4E_TIPO_CONTATO_FIXO", 1);
-    }
     return null;
 }
+const CHECKLIST_KEYS = [
+    "dadosCadastraisConferidos",
+    "dependentesConferidos",
+    "planoAtualConferido",
+    "planoNovoConferido",
+    "valoresConferidos",
+    "empresaVendedorPagamentoConferidos",
+    "conformidadeAnsConferida",
+    "dadosS4EConferidos"
+];
+function normalizeChecklist(value) {
+    const source = value && typeof value === "object" ? value : {};
+    return CHECKLIST_KEYS.reduce((acc, key) => {
+        const raw = source[key];
+        if (typeof raw === "boolean") {
+            acc[key] = {
+                conferido: raw,
+                observacao: null,
+                atualizadoEm: null,
+                atualizadoPorUsuarioId: null,
+                atualizadoPorNome: null
+            };
+            return acc;
+        }
+        const item = raw && typeof raw === "object" ? raw : {};
+        acc[key] = {
+            conferido: item.conferido === true,
+            observacao: typeof item.observacao === "string" && item.observacao.trim() ? item.observacao.trim() : null,
+            atualizadoEm: typeof item.atualizadoEm === "string" && item.atualizadoEm ? item.atualizadoEm : null,
+            atualizadoPorUsuarioId: Number.isFinite(Number(item.atualizadoPorUsuarioId)) ? Number(item.atualizadoPorUsuarioId) : null,
+            atualizadoPorNome: typeof item.atualizadoPorNome === "string" && item.atualizadoPorNome.trim() ? item.atualizadoPorNome.trim() : null
+        };
+        return acc;
+    }, {});
+}
+function getChecklistPendencias(checklist) {
+    const normalized = normalizeChecklist(checklist);
+    return CHECKLIST_KEYS.filter((key) => normalized[key].conferido !== true);
+}
 class PropostaMigracaoService {
-    constructor(propostaRepository, simulacaoRepository, clienteRepository, clienteCarteiraRepository, dependenteRepository, planoRepository, associadoCacheRepository, s4eClient) {
+    constructor(propostaRepository, simulacaoRepository, clienteRepository, clienteCarteiraRepository, dependenteRepository, planoRepository, associadoCacheRepository, s4eClient, usuarioRepository) {
         this.propostaRepository = propostaRepository;
         this.simulacaoRepository = simulacaoRepository;
         this.clienteRepository = clienteRepository;
@@ -108,9 +129,27 @@ class PropostaMigracaoService {
         this.planoRepository = planoRepository;
         this.associadoCacheRepository = associadoCacheRepository;
         this.s4eClient = s4eClient;
+        this.usuarioRepository = usuarioRepository;
     }
     async listar() {
         return this.propostaRepository.listar();
+    }
+    async listarValidadores(usuarioAtualId) {
+        const usuarios = await this.usuarioRepository.listar();
+        return usuarios
+            .filter((usuario) => usuario.props.ativo !== false && (usuario.props.operador === true ||
+            usuario.props.supervisor === true ||
+            Number(usuario.props.id) === Number(usuarioAtualId || 0)))
+            .map((usuario) => ({
+            id: Number(usuario.props.id),
+            nome: String(usuario.props.nome || ""),
+            email: String(usuario.props.email || ""),
+            operador: usuario.props.operador === true,
+            supervisor: usuario.props.supervisor === true,
+            supervisorUsuarioId: usuario.props.supervisor_usuario_id ? Number(usuario.props.supervisor_usuario_id) : null,
+            ativo: usuario.props.ativo !== false
+        }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     }
     async buscarPorId(id) {
         const proposta = await this.propostaRepository.getById(id);
@@ -119,6 +158,62 @@ class PropostaMigracaoService {
         }
         const aprovacoes = await this.propostaRepository.listarAprovacoes(id);
         return { proposta, aprovacoes };
+    }
+    async getPropostaOrFail(id) {
+        const proposta = await this.propostaRepository.getById(id);
+        if (!proposta) {
+            throw new AppError_1.default("Proposta de migracao nao encontrada", status.NOT_FOUND);
+        }
+        return proposta;
+    }
+    async getOutput(id) {
+        const proposta = await this.getPropostaOrFail(id);
+        const aprovacoes = await this.propostaRepository.listarAprovacoes(id);
+        return { proposta, aprovacoes };
+    }
+    async getChecklistActor(usuarioId) {
+        if (!Number.isFinite(Number(usuarioId)) || Number(usuarioId) <= 0) {
+            return {
+                id: null,
+                nome: null
+            };
+        }
+        const usuario = await this.usuarioRepository.getById(Number(usuarioId));
+        return {
+            id: usuario?.props.id ? Number(usuario.props.id) : Number(usuarioId),
+            nome: usuario?.props.nome ? String(usuario.props.nome) : null
+        };
+    }
+    async resolveChecklistForPersist(previousValue, nextValue, usuarioId) {
+        const previous = normalizeChecklist(previousValue);
+        if (nextValue === undefined) {
+            return previous;
+        }
+        const source = nextValue && typeof nextValue === "object" ? nextValue : {};
+        const actor = await this.getChecklistActor(usuarioId ?? null);
+        const now = new Date().toISOString();
+        return CHECKLIST_KEYS.reduce((acc, key) => {
+            if (!(key in source)) {
+                acc[key] = previous[key];
+                return acc;
+            }
+            const incoming = normalizeChecklist({ [key]: source[key] })[key];
+            const changed = previous[key].conferido !== incoming.conferido ||
+                (previous[key].observacao || "") !== (incoming.observacao || "");
+            acc[key] = changed
+                ? {
+                    ...incoming,
+                    atualizadoEm: now,
+                    atualizadoPorUsuarioId: actor.id,
+                    atualizadoPorNome: actor.nome
+                }
+                : {
+                    ...previous[key],
+                    conferido: incoming.conferido,
+                    observacao: incoming.observacao
+                };
+            return acc;
+        }, {});
     }
     async criar(input, usuarioId) {
         const simulacao = await this.simulacaoRepository.getById(Number(input.simulacaoId));
@@ -133,54 +228,119 @@ class PropostaMigracaoService {
         const proposta = await this.propostaRepository.insert(new proposta_migracao_entity_1.default({
             simulacao_id: Number(input.simulacaoId),
             numero_proposta: numeroProposta,
-            status: "EM_APROVACAO",
-            documento_url: input.documentoUrl?.trim() || null
+            status: "PENDENTE_VALIDACAO",
+            documento_url: input.documentoUrl?.trim() || null,
+            usuario_responsavel_validacao_id: usuarioId ?? null,
+            observacao_validacao: input.observacaoAprovacao?.trim() || null
         }));
         await this.propostaRepository.insertAprovacao(new proposta_migracao_aprovacao_entity_1.default({
             proposta_migracao_id: Number(proposta.props.id),
             nivel: 1,
             status: "PENDENTE",
-            usuario_responsavel_id: null,
+            usuario_responsavel_id: usuarioId ?? null,
             usuario_acao_id: null,
-            observacao: input.observacaoAprovacao?.trim() || null,
+            observacao: input.observacaoAprovacao?.trim() || "Proposta criada e aguardando fila de validacao.",
             acao_em: null
         }));
-        const aprovacoes = await this.propostaRepository.listarAprovacoes(Number(proposta.props.id));
-        return { proposta, aprovacoes };
+        await this.simulacaoRepository.atualizarStatus(Number(simulacao.props.id), "EM_APROVACAO", usuarioId ?? null);
+        return this.getOutput(Number(proposta.props.id));
+    }
+    async salvarValidacao(id, input, usuarioId) {
+        const proposta = await this.getPropostaOrFail(id);
+        const statusAtual = String(proposta.props.status || "").toUpperCase();
+        if (!["PENDENTE_VALIDACAO", "EM_VALIDACAO", "AJUSTE_SOLICITADO", "EM_APROVACAO"].includes(statusAtual)) {
+            throw new AppError_1.default("A proposta nao permite atualizar a conferencia neste status", status.BAD_REQUEST);
+        }
+        const atualizada = await this.propostaRepository.updateStatus(id, proposta.props.status || statusAtual, {
+            usuarioResponsavelValidacaoId: input.usuarioResponsavelValidacaoId ?? proposta.props.usuario_responsavel_validacao_id ?? usuarioId ?? null,
+            observacaoValidacao: input.observacao?.trim() || proposta.props.observacao_validacao || null,
+            checklistValidacao: await this.resolveChecklistForPersist(proposta.props.checklist_validacao ?? null, input.checklistValidacao, usuarioId)
+        });
+        return this.getOutput(Number(atualizada.props.id));
+    }
+    async iniciarValidacao(id, input, usuarioId) {
+        const proposta = await this.getPropostaOrFail(id);
+        const statusAtual = String(proposta.props.status || "").toUpperCase();
+        if (!["PENDENTE_VALIDACAO", "AJUSTE_SOLICITADO", "EM_APROVACAO"].includes(statusAtual)) {
+            throw new AppError_1.default("A proposta nao pode entrar em validacao neste status", status.BAD_REQUEST);
+        }
+        const atualizada = await this.propostaRepository.updateStatus(id, "EM_VALIDACAO", {
+            usuarioResponsavelValidacaoId: input.usuarioResponsavelValidacaoId ?? usuarioId ?? null,
+            observacaoValidacao: input.observacao?.trim() || "Proposta assumida pela fila de validacao.",
+            iniciarValidacao: true,
+            limparPendencia: true,
+            checklistValidacao: await this.resolveChecklistForPersist(proposta.props.checklist_validacao ?? null, input.checklistValidacao, usuarioId)
+        });
+        await this.propostaRepository.updateAprovacao(id, 1, "EM_ANALISE", usuarioId ?? null, input.observacao?.trim() || "Validacao iniciada.");
+        return this.getOutput(Number(atualizada.props.id));
+    }
+    async registrarPendencia(id, input, usuarioId) {
+        const proposta = await this.getPropostaOrFail(id);
+        const statusAtual = String(proposta.props.status || "").toUpperCase();
+        if (!["EM_VALIDACAO", "PENDENTE_VALIDACAO", "AJUSTE_SOLICITADO"].includes(statusAtual)) {
+            throw new AppError_1.default("A proposta nao pode receber pendencia neste status", status.BAD_REQUEST);
+        }
+        const motivo = String(input.motivoPendencia || input.observacao || "").trim();
+        if (!motivo) {
+            throw new AppError_1.default("Informe o motivo da pendencia", status.BAD_REQUEST);
+        }
+        const atualizada = await this.propostaRepository.updateStatus(id, "AJUSTE_SOLICITADO", {
+            usuarioResponsavelValidacaoId: input.usuarioResponsavelValidacaoId ?? proposta.props.usuario_responsavel_validacao_id ?? usuarioId ?? null,
+            motivoPendencia: motivo,
+            observacaoValidacao: motivo,
+            iniciarValidacao: statusAtual !== "EM_VALIDACAO",
+            checklistValidacao: await this.resolveChecklistForPersist(proposta.props.checklist_validacao ?? null, input.checklistValidacao, usuarioId)
+        });
+        await this.propostaRepository.updateAprovacao(id, 1, "PENDENTE_AJUSTE", usuarioId ?? null, motivo);
+        return this.getOutput(Number(atualizada.props.id));
     }
     async aprovar(id, input, usuarioId) {
-        const proposta = await this.propostaRepository.getById(id);
-        if (!proposta) {
-            throw new AppError_1.default("Proposta de migracao nao encontrada", status.NOT_FOUND);
+        const proposta = await this.getPropostaOrFail(id);
+        const statusAtual = String(proposta.props.status || "").toUpperCase();
+        if (!["EM_VALIDACAO", "PENDENTE_VALIDACAO", "AJUSTE_SOLICITADO", "EM_APROVACAO"].includes(statusAtual)) {
+            throw new AppError_1.default("A proposta nao pode ser aprovada neste status", status.BAD_REQUEST);
+        }
+        const checklistValidacao = await this.resolveChecklistForPersist(proposta.props.checklist_validacao ?? null, input.checklistValidacao, usuarioId);
+        const pendenciasChecklist = getChecklistPendencias(checklistValidacao);
+        if (pendenciasChecklist.length) {
+            throw new AppError_1.default("Conclua o checklist de validacao antes de aprovar a proposta", status.BAD_REQUEST);
         }
         await this.propostaRepository.updateAprovacao(id, 1, "APROVADA", usuarioId ?? null, input.observacao?.trim() || null);
         const atualizada = await this.propostaRepository.updateStatus(id, "APROVADA", {
             aprovadoPorUsuarioId: usuarioId ?? null,
-            observacao: input.observacao?.trim() || null
+            usuarioResponsavelValidacaoId: proposta.props.usuario_responsavel_validacao_id ?? usuarioId ?? null,
+            observacaoValidacao: input.observacao?.trim() || null,
+            concluirValidacao: true,
+            limparPendencia: true,
+            checklistValidacao
         });
-        const simulacaoId = Number(atualizada.props.simulacao_id);
-        await this.simulacaoRepository.atualizarStatus(simulacaoId, "EM_APROVACAO", usuarioId ?? null);
-        const aprovacoes = await this.propostaRepository.listarAprovacoes(id);
-        return { proposta: atualizada, aprovacoes };
+        await this.simulacaoRepository.atualizarStatus(Number(atualizada.props.simulacao_id), "EM_APROVACAO", usuarioId ?? null);
+        return this.getOutput(Number(atualizada.props.id));
     }
     async reprovar(id, input, usuarioId) {
-        const proposta = await this.propostaRepository.getById(id);
-        if (!proposta) {
-            throw new AppError_1.default("Proposta de migracao nao encontrada", status.NOT_FOUND);
+        const proposta = await this.getPropostaOrFail(id);
+        const statusAtual = String(proposta.props.status || "").toUpperCase();
+        if (!["EM_VALIDACAO", "PENDENTE_VALIDACAO", "AJUSTE_SOLICITADO", "EM_APROVACAO"].includes(statusAtual)) {
+            throw new AppError_1.default("A proposta nao pode ser reprovada neste status", status.BAD_REQUEST);
         }
-        await this.propostaRepository.updateAprovacao(id, 1, "REPROVADA", usuarioId ?? null, input.observacao?.trim() || null);
+        const observacao = input.observacao?.trim() || "Proposta reprovada na validacao.";
+        await this.propostaRepository.updateAprovacao(id, 1, "REPROVADA", usuarioId ?? null, observacao);
         const atualizada = await this.propostaRepository.updateStatus(id, "REPROVADA", {
             aprovadoPorUsuarioId: usuarioId ?? null,
-            observacao: input.observacao?.trim() || null
+            usuarioResponsavelValidacaoId: proposta.props.usuario_responsavel_validacao_id ?? usuarioId ?? null,
+            observacaoValidacao: observacao,
+            concluirValidacao: true,
+            checklistValidacao: await this.resolveChecklistForPersist(proposta.props.checklist_validacao ?? null, input.checklistValidacao, usuarioId)
         });
-        const aprovacoes = await this.propostaRepository.listarAprovacoes(id);
-        return { proposta: atualizada, aprovacoes };
+        return this.getOutput(Number(atualizada.props.id));
+    }
+    async excluir(id) {
+        const proposta = await this.getPropostaOrFail(id);
+        await this.propostaRepository.excluir(id);
+        await this.simulacaoRepository.atualizarStatus(Number(proposta.props.simulacao_id), "RASCUNHO", null);
     }
     async enviarParaS4E(id, _input, usuarioId) {
-        const proposta = await this.propostaRepository.getById(id);
-        if (!proposta) {
-            throw new AppError_1.default("Proposta de migracao nao encontrada", status.NOT_FOUND);
-        }
+        const proposta = await this.getPropostaOrFail(id);
         if (String(proposta.props.status || "").toUpperCase() !== "APROVADA") {
             throw new AppError_1.default("A proposta precisa estar aprovada antes do envio para a S4E", status.BAD_REQUEST);
         }
@@ -312,8 +472,7 @@ class PropostaMigracaoService {
             payloadRetorno: response.data
         });
         await this.simulacaoRepository.atualizarStatus(Number(simulacao.props.id), "EFETIVADA", usuarioId ?? null);
-        const aprovacoes = await this.propostaRepository.listarAprovacoes(id);
-        return { proposta: atualizada, aprovacoes };
+        return this.getOutput(Number(atualizada.props.id));
     }
 }
 exports.default = PropostaMigracaoService;

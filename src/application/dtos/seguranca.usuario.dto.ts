@@ -4,6 +4,9 @@ export interface SalvarUsuarioInput {
   senha?: string | null;
   ativo?: boolean;
   adesionista?: boolean;
+  operador?: boolean;
+  supervisor?: boolean;
+  supervisorUsuarioId?: number | null;
   perfilIds?: number[];
 }
 
@@ -13,6 +16,9 @@ export interface UsuarioSegurancaOutput {
   email: string;
   ativo: boolean;
   adesionista: boolean;
+  operador: boolean;
+  supervisor: boolean;
+  supervisorUsuarioId: number | null;
   ultimoLoginEm: string | null;
   createdAt: string | null;
   updatedAt: string | null;

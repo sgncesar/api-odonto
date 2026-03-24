@@ -40,15 +40,20 @@ const AppError_1 = __importDefault(require("../errors/AppError"));
 const status = __importStar(require("../../constraints/http.status"));
 const simulacao_migracao_entity_1 = __importDefault(require("../../domain/entity/simulacao.migracao.entity"));
 const simulacao_migracao_item_entity_1 = __importDefault(require("../../domain/entity/simulacao.migracao.item.entity"));
+function safeFiniteNumber(value, fallback = 0) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+}
 function roundMoney(value) {
-    return Math.round((value + Number.EPSILON) * 100) / 100;
+    return Math.round((safeFiniteNumber(value) + Number.EPSILON) * 100) / 100;
 }
 class SimulacaoMigracaoService {
-    constructor(simulacaoRepository, clienteRepository, planoRepository, indiceReajusteRepository) {
+    constructor(simulacaoRepository, clienteRepository, planoRepository, indiceReajusteRepository, clienteCarteiraRepository) {
         this.simulacaoRepository = simulacaoRepository;
         this.clienteRepository = clienteRepository;
         this.planoRepository = planoRepository;
         this.indiceReajusteRepository = indiceReajusteRepository;
+        this.clienteCarteiraRepository = clienteCarteiraRepository;
     }
     async listar() {
         return this.simulacaoRepository.listar();
@@ -70,6 +75,7 @@ class SimulacaoMigracaoService {
         if (!planoSugerido) {
             throw new AppError_1.default("Plano sugerido nao encontrado", status.NOT_FOUND);
         }
+        const planoAtualCarteira = await this.clienteCarteiraRepository.getPlanoAtual(Number(input.clienteId));
         let planoAtual = null;
         if (input.planoAtualId) {
             planoAtual = await this.planoRepository.getById(Number(input.planoAtualId));
@@ -77,14 +83,17 @@ class SimulacaoMigracaoService {
                 throw new AppError_1.default("Plano atual nao encontrado", status.NOT_FOUND);
             }
         }
+        else if (planoAtualCarteira?.plano_id) {
+            planoAtual = await this.planoRepository.getById(Number(planoAtualCarteira.plano_id));
+        }
+        const resumoCarteira = await this.clienteCarteiraRepository.getResumo(Number(input.clienteId));
         const indiceNome = String(input.indiceNome || "INPC").trim().toUpperCase();
-        const valorAtual = Number(cliente.props.mensalidade_atual ?? 0);
+        const valorAtual = safeFiniteNumber(planoAtualCarteira?.valor_mensal ?? cliente.props.mensalidade_atual ?? 0);
         const dataAdesao = cliente.props.data_adesao ?? cliente.props.created_at ?? new Date();
+        const ultimoTratamento = resumoCarteira.ultimo_tratamento_em ?? null;
+        const dataMarco = ultimoTratamento && ultimoTratamento > dataAdesao ? ultimoTratamento : dataAdesao;
         const todosIndices = await this.indiceReajusteRepository.listar({ indiceNome });
-        const indicesAplicaveis = todosIndices.filter((item) => {
-            const inicio = item.props.periodo_inicio;
-            return inicio >= new Date(new Date(dataAdesao).toDateString());
-        });
+        const indicesAplicaveis = todosIndices.filter((item) => item.props.periodo_inicio >= new Date(new Date(dataMarco).toDateString()));
         let acumulado = valorAtual;
         const itens = [];
         indicesAplicaveis.forEach((indice, index) => {
@@ -102,17 +111,34 @@ class SimulacaoMigracaoService {
             }));
         });
         const valorCorrigido = roundMoney(acumulado);
-        const valorSugerido = roundMoney(planoSugerido.props.valor_titular ?? cliente.props.mensalidade_atual ?? 0);
+        const valorSugerido = roundMoney(safeFiniteNumber(planoSugerido.props.valor_titular, valorAtual));
         const diferencaAbsoluta = roundMoney(valorSugerido - valorAtual);
-        const diferencaPercentual = valorAtual > 0
-            ? roundMoney((diferencaAbsoluta / valorAtual) * 100)
+        const diferencaPercentual = valorAtual > 0 ? roundMoney((diferencaAbsoluta / valorAtual) * 100) : 0;
+        const totalPago = roundMoney(Number(resumoCarteira.total_pago ?? 0));
+        const totalTratamentos = roundMoney(Number(resumoCarteira.total_tratamentos ?? 0));
+        const relacaoPagamentoUso = totalTratamentos > 0
+            ? roundMoney((totalPago / totalTratamentos) * 100)
             : 0;
+        let leituraCarteira = "SEM_USO";
+        let recomendacaoCarteira = "Cliente sem historico de uso registrado. A migracao deve ser guiada principalmente pela defasagem da mensalidade e pela estrategia comercial.";
+        if (totalTratamentos > 0 && relacaoPagamentoUso < 100) {
+            leituraCarteira = "USO_ACIMA_DO_PAGO";
+            recomendacaoCarteira = "O cliente usufruiu mais do que pagou historicamente. A recomendacao e priorizar regularizacao e migracao para um plano sustentavel.";
+        }
+        else if (totalTratamentos > 0 && relacaoPagamentoUso < 180) {
+            leituraCarteira = "CARTEIRA_EQUILIBRADA";
+            recomendacaoCarteira = "A carteira esta em faixa intermediaria entre pagamento e uso. Vale comparar o valor ideal reajustado com o ganho de beneficios do novo plano.";
+        }
+        else if (totalTratamentos > 0) {
+            leituraCarteira = "PAGO_ACIMA_DO_USO";
+            recomendacaoCarteira = "O historico mostra pagamento acima do uso acumulado. A abordagem pode enfatizar upgrade de beneficios, cashback e indicacao.";
+        }
         const cashback = roundMoney(Number(input.cashbackEstimado ?? 0));
         const indicacao = roundMoney(Number(input.indicacaoEstimado ?? 0));
         const simulacao = await this.simulacaoRepository.insert(new simulacao_migracao_entity_1.default({
             cliente_id: Number(input.clienteId),
             regra_migracao_id: input.regraMigracaoId ?? null,
-            plano_atual_id: planoAtual?.props.id ?? input.planoAtualId ?? null,
+            plano_atual_id: planoAtual?.props.id ?? planoAtualCarteira?.plano_id ?? input.planoAtualId ?? null,
             plano_sugerido_id: Number(planoSugerido.props.id),
             indice_nome: indiceNome,
             valor_mensalidade_atual: valorAtual,
@@ -128,17 +154,39 @@ class SimulacaoMigracaoService {
                 cliente: {
                     id: cliente.props.id,
                     nome: cliente.props.nome,
-                    dataAdesao: dataAdesao instanceof Date ? dataAdesao.toISOString().slice(0, 10) : null
+                    dataAdesao: dataAdesao instanceof Date ? dataAdesao.toISOString().slice(0, 10) : null,
+                    ultimoTratamentoEm: ultimoTratamento instanceof Date ? ultimoTratamento.toISOString().slice(0, 10) : null,
+                    dataMarcoCalculo: dataMarco instanceof Date ? dataMarco.toISOString().slice(0, 10) : null,
+                    totalPago,
+                    totalTratamentos,
+                    relacaoPagamentoUso
                 },
                 planoAtual: planoAtual ? {
                     id: planoAtual.props.id,
-                    nome: planoAtual.props.nome
+                    nome: planoAtual.props.nome,
+                    modalidade: planoAtual.props.modalidade,
+                    valorMensal: safeFiniteNumber(planoAtualCarteira?.valor_mensal, valorAtual),
+                    origem: planoAtualCarteira?.origem ?? null,
+                    status: planoAtualCarteira?.status ?? null,
+                    dataInicio: planoAtualCarteira?.data_inicio instanceof Date ? planoAtualCarteira.data_inicio.toISOString().slice(0, 10) : null
                 } : null,
                 planoSugerido: {
                     id: planoSugerido.props.id,
-                    nome: planoSugerido.props.nome
+                    nome: planoSugerido.props.nome,
+                    modalidade: planoSugerido.props.modalidade,
+                    valorMensal: safeFiniteNumber(planoSugerido.props.valor_titular, valorAtual)
                 },
-                quantidadeIndicesAplicados: indicesAplicaveis.length
+                leituraFinanceira: {
+                    mensalidadeAtual: valorAtual,
+                    mensalidadeIdealReajustada: valorCorrigido,
+                    mensalidadeNovoPlano: valorSugerido,
+                    diferencaNovoPlanoVsAtual: diferencaAbsoluta,
+                    diferencaNovoPlanoVsAtualPercentual: diferencaPercentual,
+                    leituraCarteira,
+                    recomendacaoCarteira
+                },
+                quantidadeIndicesAplicados: indicesAplicaveis.length,
+                valorFamiliarAtual: safeFiniteNumber(planoAtualCarteira?.valor_mensal ?? cliente.props.mensalidade_atual ?? 0)
             }
         }));
         const itensPersistencia = [
@@ -162,6 +210,13 @@ class SimulacaoMigracaoService {
             simulacao,
             itens: await this.simulacaoRepository.listarItens(Number(simulacao.props.id))
         };
+    }
+    async excluir(id) {
+        const atual = await this.simulacaoRepository.getById(id);
+        if (!atual) {
+            throw new AppError_1.default("Simulacao nao encontrada", status.NOT_FOUND);
+        }
+        await this.simulacaoRepository.excluir(id);
     }
     async aprovar(id, usuarioId) {
         const atual = await this.simulacaoRepository.getById(id);

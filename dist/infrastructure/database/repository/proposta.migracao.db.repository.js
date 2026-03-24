@@ -11,36 +11,40 @@ class PropostaMigracaoDbRepository {
     }
     async listar() {
         const { rows } = await this.pool.query(`
-      SELECT *
-      FROM public.propostas_migracao
-      ORDER BY created_at DESC, id DESC
+      SELECT pm.*, uv.nome AS usuario_responsavel_validacao_nome
+      FROM public.propostas_migracao pm
+      LEFT JOIN public.usuarios uv ON uv.id = pm.usuario_responsavel_validacao_id
+      ORDER BY pm.created_at DESC, pm.id DESC
       `);
         return rows.map((row) => new proposta_migracao_entity_1.default(row));
     }
     async listarPorClienteId(clienteId) {
         const { rows } = await this.pool.query(`
-      SELECT pm.*
+      SELECT pm.*, uv.nome AS usuario_responsavel_validacao_nome
       FROM public.propostas_migracao pm
       JOIN public.simulacoes_migracao sm ON sm.id = pm.simulacao_id
+      LEFT JOIN public.usuarios uv ON uv.id = pm.usuario_responsavel_validacao_id
       WHERE sm.cliente_id = $1
       ORDER BY pm.created_at DESC, pm.id DESC
       `, [clienteId]);
         return rows.map((row) => new proposta_migracao_entity_1.default(row));
     }
     async getById(id) {
-        const { rows } = await this.pool.query(`SELECT * FROM public.propostas_migracao WHERE id = $1`, [id]);
+        const { rows } = await this.pool.query(`SELECT pm.*, uv.nome AS usuario_responsavel_validacao_nome FROM public.propostas_migracao pm LEFT JOIN public.usuarios uv ON uv.id = pm.usuario_responsavel_validacao_id WHERE pm.id = $1`, [id]);
         return rows[0] ? new proposta_migracao_entity_1.default(rows[0]) : null;
     }
     async getBySimulacaoId(simulacaoId) {
-        const { rows } = await this.pool.query(`SELECT * FROM public.propostas_migracao WHERE simulacao_id = $1`, [simulacaoId]);
+        const { rows } = await this.pool.query(`SELECT pm.*, uv.nome AS usuario_responsavel_validacao_nome FROM public.propostas_migracao pm LEFT JOIN public.usuarios uv ON uv.id = pm.usuario_responsavel_validacao_id WHERE pm.simulacao_id = $1`, [simulacaoId]);
         return rows[0] ? new proposta_migracao_entity_1.default(rows[0]) : null;
     }
     async listarAprovacoes(propostaMigracaoId) {
         const { rows } = await this.pool.query(`
-      SELECT *
-      FROM public.propostas_migracao_aprovacoes
-      WHERE proposta_migracao_id = $1
-      ORDER BY nivel, id
+      SELECT pa.*, ur.nome AS usuario_responsavel_nome, ua.nome AS usuario_acao_nome
+      FROM public.propostas_migracao_aprovacoes pa
+      LEFT JOIN public.usuarios ur ON ur.id = pa.usuario_responsavel_id
+      LEFT JOIN public.usuarios ua ON ua.id = pa.usuario_acao_id
+      WHERE pa.proposta_migracao_id = $1
+      ORDER BY pa.nivel, pa.id
       `, [propostaMigracaoId]);
         return rows.map((row) => new proposta_migracao_aprovacao_entity_1.default(row));
     }
@@ -51,14 +55,20 @@ class PropostaMigracaoDbRepository {
         simulacao_id,
         numero_proposta,
         status,
-        documento_url
-      ) VALUES ($1,$2,$3,$4)
+        documento_url,
+        usuario_responsavel_validacao_id,
+        motivo_pendencia,
+        observacao_validacao
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7)
       RETURNING *
       `, [
             p.simulacao_id,
             p.numero_proposta ?? null,
-            p.status ?? "EM_APROVACAO",
-            p.documento_url ?? null
+            p.status ?? "PENDENTE_VALIDACAO",
+            p.documento_url ?? null,
+            p.usuario_responsavel_validacao_id ?? null,
+            p.motivo_pendencia ?? null,
+            p.observacao_validacao ?? null
         ]);
         return new proposta_migracao_entity_1.default(rows[0]);
     }
@@ -100,13 +110,38 @@ class PropostaMigracaoDbRepository {
           WHEN $3::bigint IS NULL THEN aprovado_em
           ELSE NOW()
         END,
+        usuario_responsavel_validacao_id = CASE
+          WHEN $4::bigint IS NULL THEN usuario_responsavel_validacao_id
+          ELSE $4
+        END,
+        motivo_pendencia = CASE
+          WHEN $8::boolean IS TRUE THEN NULL
+          ELSE COALESCE($5, motivo_pendencia)
+        END,
+        observacao_validacao = COALESCE($6, observacao_validacao),
+        checklist_validacao = COALESCE($10::jsonb, checklist_validacao),
+        data_inicio_validacao = CASE
+          WHEN $7::boolean IS TRUE THEN COALESCE(data_inicio_validacao, NOW())
+          ELSE data_inicio_validacao
+        END,
+        data_conclusao_validacao = CASE
+          WHEN $9::boolean IS TRUE THEN NOW()
+          ELSE data_conclusao_validacao
+        END,
         updated_at = NOW()
-      WHERE id = $4
+      WHERE id = $11
       RETURNING *
       `, [
             status,
             payload?.documentoUrl ?? null,
             payload?.aprovadoPorUsuarioId ?? null,
+            payload?.usuarioResponsavelValidacaoId ?? null,
+            payload?.motivoPendencia ?? null,
+            payload?.observacaoValidacao ?? payload?.observacao ?? null,
+            payload?.iniciarValidacao === true,
+            payload?.limparPendencia === true,
+            payload?.concluirValidacao === true,
+            payload?.checklistValidacao ? JSON.stringify(payload.checklistValidacao) : null,
             id
         ]);
         return new proposta_migracao_entity_1.default(rows[0]);
@@ -120,6 +155,7 @@ class PropostaMigracaoDbRepository {
         payload_retorno = $3,
         data_envio = NOW(),
         data_resposta = NOW(),
+        data_conclusao_validacao = COALESCE(data_conclusao_validacao, NOW()),
         updated_at = NOW()
       WHERE id = $4
       RETURNING *
@@ -142,6 +178,12 @@ class PropostaMigracaoDbRepository {
       WHERE proposta_migracao_id = $4
         AND nivel = $5
       `, [status, usuarioAcaoId ?? null, observacao ?? null, propostaMigracaoId, nivel]);
+    }
+    async excluir(id) {
+        await this.pool.query(`
+      DELETE FROM public.propostas_migracao
+      WHERE id = $1
+      `, [id]);
     }
 }
 exports.default = PropostaMigracaoDbRepository;

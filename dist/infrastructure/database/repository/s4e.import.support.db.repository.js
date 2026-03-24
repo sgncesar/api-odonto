@@ -76,12 +76,12 @@ class S4EImportSupportDbRepository {
           modalidade,
           valor_titular,
           ativo
-        ) VALUES ($1,$2,'COLETIVO',$3,TRUE)
+        ) VALUES ($1,$2,'LEGADO',$3,TRUE)
         ON CONFLICT (codigo_externo)
         DO UPDATE SET
-          nome = EXCLUDED.nome,
+          nome = COALESCE(NULLIF(public.planos.nome, ''), EXCLUDED.nome),
           valor_titular = CASE
-            WHEN EXCLUDED.valor_titular > 0 THEN EXCLUDED.valor_titular
+            WHEN COALESCE(public.planos.valor_titular, 0) <= 0 AND EXCLUDED.valor_titular > 0 THEN EXCLUDED.valor_titular
             ELSE public.planos.valor_titular
           END,
           updated_at = NOW()
@@ -104,7 +104,11 @@ class S4EImportSupportDbRepository {
             if (Number(input.valorTitular ?? 0) > 0) {
                 await this.pool.query(`
           UPDATE public.planos
-          SET valor_titular = $1, updated_at = NOW()
+          SET valor_titular = CASE
+                WHEN COALESCE(valor_titular, 0) <= 0 AND $1 > 0 THEN $1
+                ELSE valor_titular
+              END,
+              updated_at = NOW()
           WHERE id = $2
             AND ($1 > 0)
           `, [Number(input.valorTitular ?? 0), planoId]);
@@ -117,7 +121,7 @@ class S4EImportSupportDbRepository {
         modalidade,
         valor_titular,
         ativo
-      ) VALUES ($1,'COLETIVO',$2,TRUE)
+      ) VALUES ($1,'LEGADO',$2,TRUE)
       RETURNING id
       `, [
             input.nome,

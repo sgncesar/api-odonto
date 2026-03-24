@@ -39,6 +39,20 @@ export default class SegurancaUsuarioService {
     };
   }
 
+  private normalizeSupervisor(input: SalvarUsuarioInput, atual?: UsuarioEntity | null) {
+    const supervisorUsuarioId = input.supervisorUsuarioId === undefined
+      ? atual?.props.supervisor_usuario_id ?? null
+      : input.supervisorUsuarioId
+        ? Number(input.supervisorUsuarioId)
+        : null;
+
+    if (supervisorUsuarioId && atual?.props.id && Number(atual.props.id) === supervisorUsuarioId) {
+      throw new AppError("O usuario nao pode ser supervisor dele mesmo", status.BAD_REQUEST);
+    }
+
+    return supervisorUsuarioId;
+  }
+
   async criar(input: SalvarUsuarioInput) {
     const nome = String(input.nome || "").trim();
     const email = String(input.email || "").trim().toLowerCase();
@@ -52,13 +66,18 @@ export default class SegurancaUsuarioService {
       throw new AppError("Email ja cadastrado", status.CONFLICT);
     }
 
+    const supervisorUsuarioId = this.normalizeSupervisor(input, null);
+
     const usuario = await this.usuarioRepository.insert(
       new UsuarioEntity({
         nome,
         email,
         senha_hash: await bcrypt.hash(senha, 10),
         ativo: input.ativo !== false,
-        adesionista: input.adesionista === true
+        adesionista: input.adesionista === true,
+        operador: input.operador === true,
+        supervisor: input.supervisor === true,
+        supervisor_usuario_id: supervisorUsuarioId
       })
     );
 
@@ -92,6 +111,8 @@ export default class SegurancaUsuarioService {
       senhaHash = await bcrypt.hash(String(input.senha).trim(), 10);
     }
 
+    const supervisorUsuarioId = this.normalizeSupervisor(input, atual);
+
     await this.usuarioRepository.update(
       id,
       new UsuarioEntity({
@@ -100,7 +121,10 @@ export default class SegurancaUsuarioService {
         email,
         senha_hash: senhaHash,
         ativo: input.ativo ?? atual.props.ativo ?? true,
-        adesionista: input.adesionista ?? atual.props.adesionista ?? false
+        adesionista: input.adesionista ?? atual.props.adesionista ?? false,
+        operador: input.operador ?? atual.props.operador ?? false,
+        supervisor: input.supervisor ?? atual.props.supervisor ?? false,
+        supervisor_usuario_id: supervisorUsuarioId
       })
     );
 

@@ -45,12 +45,67 @@ class RelatorioCarteiraController {
             const data = await this.service.listarClientes(this.parseFilters(req));
             return res.status(status.OK).json(data);
         };
+        this.listarTelefones = async (req, res) => {
+            const data = await this.service.listarTelefones(this.parseFilters(req));
+            return res.status(status.OK).json(data);
+        };
+        this.listarEmails = async (req, res) => {
+            const data = await this.service.listarEmails(this.parseFilters(req));
+            return res.status(status.OK).json(data);
+        };
+        this.listarResumoVendedores = async (req, res) => {
+            const data = await this.service.listarResumoVendedores(this.parseFilters(req));
+            return res.status(status.OK).json(data);
+        };
+        this.listarResumoEmpresas = async (req, res) => {
+            const data = await this.service.listarResumoEmpresas(this.parseFilters(req));
+            return res.status(status.OK).json(data);
+        };
+        this.listarSemVendedor = async (req, res) => {
+            const data = await this.service.listarSemVendedor(this.parseFilters(req));
+            return res.status(status.OK).json(data);
+        };
+        this.listarOperacoesConcluidasPorVendedor = async (req, res) => {
+            const data = await this.service.listarOperacoesConcluidasPorVendedor(this.parseFilters(req));
+            return res.status(status.OK).json(data);
+        };
         this.exportarCsv = async (req, res) => {
             const csv = await this.service.exportarCsv(this.parseFilters(req));
             const timestamp = new Date().toISOString().slice(0, 10);
-            res.setHeader("Content-Type", "text/csv; charset=utf-8");
-            res.setHeader("Content-Disposition", `attachment; filename="relatorio-carteira-${timestamp}.csv"`);
-            return res.status(status.OK).send(`\uFEFF${csv}`);
+            return this.sendCsv(res, `relatorio-carteira-${timestamp}.csv`, csv);
+        };
+        this.exportarTelefonesCsv = async (req, res) => {
+            const csv = await this.service.exportarTelefonesCsv(this.parseFilters(req));
+            const timestamp = new Date().toISOString().slice(0, 10);
+            return this.sendCsv(res, `relatorio-telefones-${timestamp}.csv`, csv);
+        };
+        this.exportarEmailsCsv = async (req, res) => {
+            const csv = await this.service.exportarEmailsCsv(this.parseFilters(req));
+            const timestamp = new Date().toISOString().slice(0, 10);
+            return this.sendCsv(res, `relatorio-emails-${timestamp}.csv`, csv);
+        };
+        this.exportarResumoVendedoresCsv = async (req, res) => {
+            const rows = await this.service.listarResumoVendedores(this.parseFilters(req));
+            const csv = await this.service.exportarResumoOperacionalCsv(rows, "VENDEDOR_ID");
+            const timestamp = new Date().toISOString().slice(0, 10);
+            return this.sendCsv(res, `relatorio-vendedores-${timestamp}.csv`, csv);
+        };
+        this.exportarResumoEmpresasCsv = async (req, res) => {
+            const rows = await this.service.listarResumoEmpresas(this.parseFilters(req));
+            const csv = await this.service.exportarResumoOperacionalCsv(rows, "EMPRESA_ID");
+            const timestamp = new Date().toISOString().slice(0, 10);
+            return this.sendCsv(res, `relatorio-empresas-${timestamp}.csv`, csv);
+        };
+        this.exportarSemVendedorCsv = async (req, res) => {
+            const csv = await this.service.exportarCsv({ ...this.parseFilters(req), semVendedor: true });
+            const timestamp = new Date().toISOString().slice(0, 10);
+            return this.sendCsv(res, `relatorio-sem-vendedor-${timestamp}.csv`, csv);
+        };
+        this.exportarOperacoesConcluidasCsv = async (req, res) => {
+            const rows = await this.service.listarOperacoesConcluidasPorVendedor(this.parseFilters(req));
+            const csv = await this.service.exportarResumoOperacionalCsv(rows, "VENDEDOR_ID");
+            const timestamp = new Date().toISOString().slice(0, 10);
+            return this.sendCsv(res, `relatorio-operacoes-vendedor-${timestamp}.csv`, csv);
         };
     }
     parseFilters(req) {
@@ -64,6 +119,11 @@ class RelatorioCarteiraController {
             situacao: req.query.situacao ? String(req.query.situacao) : undefined,
             ativo: req.query.ativo !== undefined ? String(req.query.ativo) === "true" : undefined
         };
+    }
+    sendCsv(res, fileName, csv) {
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+        return res.status(status.OK).send(`\uFEFF${csv}`);
     }
 }
 exports.default = RelatorioCarteiraController;

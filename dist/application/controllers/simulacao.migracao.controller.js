@@ -57,6 +57,10 @@ class SimulacaoMigracaoController {
             const simulacao = await this.simulacaoService.aprovar(Number(req.params.id), req.user?.id);
             return res.status(status.OK).json(simulacao_migracao_mapper_1.default.toOutput(simulacao));
         };
+        this.excluir = async (req, res) => {
+            await this.simulacaoService.excluir(Number(req.params.id));
+            return res.status(status.NO_CONTENT).send();
+        };
     }
 }
 exports.default = SimulacaoMigracaoController;

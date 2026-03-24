@@ -69,6 +69,17 @@ class SegurancaUsuarioService {
             perfilIds: await this.usuarioPerfilRepository.listarPerfilIdsDoUsuario(id)
         };
     }
+    normalizeSupervisor(input, atual) {
+        const supervisorUsuarioId = input.supervisorUsuarioId === undefined
+            ? atual?.props.supervisor_usuario_id ?? null
+            : input.supervisorUsuarioId
+                ? Number(input.supervisorUsuarioId)
+                : null;
+        if (supervisorUsuarioId && atual?.props.id && Number(atual.props.id) === supervisorUsuarioId) {
+            throw new AppError_1.default("O usuario nao pode ser supervisor dele mesmo", status.BAD_REQUEST);
+        }
+        return supervisorUsuarioId;
+    }
     async criar(input) {
         const nome = String(input.nome || "").trim();
         const email = String(input.email || "").trim().toLowerCase();
@@ -79,12 +90,16 @@ class SegurancaUsuarioService {
         if (await this.usuarioRepository.existsByEmail(email)) {
             throw new AppError_1.default("Email ja cadastrado", status.CONFLICT);
         }
+        const supervisorUsuarioId = this.normalizeSupervisor(input, null);
         const usuario = await this.usuarioRepository.insert(new usuario_entity_1.default({
             nome,
             email,
             senha_hash: await bcryptjs_1.default.hash(senha, 10),
             ativo: input.ativo !== false,
-            adesionista: input.adesionista === true
+            adesionista: input.adesionista === true,
+            operador: input.operador === true,
+            supervisor: input.supervisor === true,
+            supervisor_usuario_id: supervisorUsuarioId
         }));
         await this.usuarioPerfilRepository.substituirPerfis(Number(usuario.props.id), (input.perfilIds || []).map((item) => Number(item)).filter((item) => Number.isInteger(item) && item > 0));
         return this.buscarPorId(Number(usuario.props.id));
@@ -106,13 +121,17 @@ class SegurancaUsuarioService {
         if (String(input.senha || "").trim()) {
             senhaHash = await bcryptjs_1.default.hash(String(input.senha).trim(), 10);
         }
+        const supervisorUsuarioId = this.normalizeSupervisor(input, atual);
         await this.usuarioRepository.update(id, new usuario_entity_1.default({
             ...atual.props,
             nome,
             email,
             senha_hash: senhaHash,
             ativo: input.ativo ?? atual.props.ativo ?? true,
-            adesionista: input.adesionista ?? atual.props.adesionista ?? false
+            adesionista: input.adesionista ?? atual.props.adesionista ?? false,
+            operador: input.operador ?? atual.props.operador ?? false,
+            supervisor: input.supervisor ?? atual.props.supervisor ?? false,
+            supervisor_usuario_id: supervisorUsuarioId
         }));
         if (input.perfilIds) {
             await this.usuarioPerfilRepository.substituirPerfis(id, input.perfilIds.map((item) => Number(item)).filter((item) => Number.isInteger(item) && item > 0));
